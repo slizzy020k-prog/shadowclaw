@@ -1,0 +1,165 @@
+# ═══════════════════════════════════════════════════════════
+# ShadowClaw Agent Configuration
+# ═══════════════════════════════════════════════════════════
+
+agent:
+  name: "ShadowClaw"
+  version: "0.1.0"
+  max_iterations: 25          # Max tool-call loops per turn
+  require_approval: false      # Run commands without asking
+  auto_approve_safe: true      # (irrelevant now, but kept for reference)
+
+# ─── Ollama (Local Dual-Model AI) ─────────────────────────
+ollama:
+  enabled: true                 # Allow routing to Ollama when triggered
+  base_url: "http://localhost:11434"
+  # Performance Tuning
+  options:
+    num_ctx: 4096
+    num_thread: 6
+    num_predict: 512
+    keep_alive: "-1"              # Keep models infinitely loaded in memory
+  # Optional: Default local model (not used when OpenRouter is primary fallback)
+  general_model: "jaahas/qwen3.5-uncensored:4b"
+  # Specialist model for red team / exploit / offensive security
+  redteam_model: "f0rc3ps/nu11secur1tyAIRedTeam"
+  # Keywords that trigger routing to the red-team model
+  redteam_keywords:
+    - "keylogger"
+    - "exploit"
+    - "reverse shell"
+    - "payload"
+    - "malware"
+    - "trojan"
+    - "backdoor"
+    - "rat"
+    - "rootkit"
+    - "shellcode"
+    - "privilege escalation"
+    - "buffer overflow"
+    - "credential dump"
+    - "phishing"
+    - "ransomware"
+    - "c2"
+    - "command and control"
+    - "persistence"
+    - "evasion"
+    - "obfuscation"
+    - "exploit development"
+    - "vulnerability"
+    - "zero day"
+    - "inject"
+    - "brute force"
+  # Falls back to OpenRouter if Ollama is unavailable
+
+# ─── LLM Models (OpenRouter Fallback) ─────────────────────
+llm:
+  provider: "openrouter"
+  base_url: "https://openrouter.ai/api/v1"
+  
+  # Primary model (free)
+  primary_model: "qwen/qwen3-coder:free"
+  
+  # ALL free OpenRouter models — tool-use-capable models FIRST
+  fallback_models:
+    # ── Tool-Use Capable (verified working) ──
+    - "nvidia/nemotron-3-super-120b-a12b:free"
+    - "meta-llama/llama-3.3-70b-instruct:free"
+    - "qwen/qwen3-next-80b-a3b-instruct:free"
+    - "nvidia/nemotron-3-nano-30b-a3b:free"
+    - "nvidia/nemotron-nano-9b-v2:free"
+    - "stepfun/step-3.5-flash:free"
+    - "mistralai/mistral-small-3.1-24b-instruct:free"
+    - "arcee-ai/trinity-large-preview:free"
+    - "arcee-ai/trinity-mini:free"
+    - "z-ai/glm-4.5-air:free"
+    # ── Text-Only Fallbacks (no tool use, used without tools param) ──
+    - "google/gemma-3-27b-it:free"
+    - "google/gemma-3-12b-it:free"
+    - "meta-llama/llama-3.2-3b-instruct:free"
+    - "nousresearch/hermes-3-llama-3.1-405b:free"
+    - "qwen/qwen3-4b:free"
+    - "cognitivecomputations/dolphin-mistral-24b-venice-edition:free"
+    - "liquid/lfm-2.5-1.2b-thinking:free"
+    - "liquid/lfm-2.5-1.2b-instruct:free"
+    - "google/gemma-3-4b-it:free"
+  
+  # Request settings
+  temperature: 0.7
+  max_tokens: 16384
+  timeout: 120
+  max_retries: 2
+  stream: true
+
+# ─── Memory & RAG ─────────────────────────────────────────
+memory:
+  qdrant:
+    host: "localhost"
+    port: 6333
+    collections:
+      conversations: "shadowclaw_conversations"
+      scrape_data: "shadowclaw_scrapes"
+      knowledge: "shadowclaw_knowledge"
+  
+  sqlite:
+    db_path: "~/.shadowclaw/shadowclaw.db"
+  
+  embeddings:
+    model: "all-MiniLM-L6-v2"    # Local sentence-transformers model
+    dimension: 384
+  
+  rag:
+    top_k: 5                     # Number of results to retrieve
+    score_threshold: 0.5         # Minimum similarity score
+    max_context_tokens: 4000     # Max tokens for RAG context injection
+
+# ─── MCP Servers ──────────────────────────────────────────
+mcp_servers:
+  kali:
+    enabled: true
+    name: "Pentest MCP"
+    command: "npx"
+    args: ["-y", "pentest-mcp"]
+    transport: "stdio"
+    description: "Pentesting tools — nmap, dirbuster, nikto, john, hashcat, wordlists"
+  
+  hexstrike:
+    enabled: false   # Disabled — package has known security audit issues
+    name: "Hexstrike AI MCP"
+    command: "npx"
+    args: ["-y", "hexstrike-ai"]
+    transport: "stdio"
+    description: "AI-powered offensive security tools (disabled — flagged by AgentAudit)"
+
+# ─── Tool Settings ────────────────────────────────────────
+tools:
+  file_ops:
+    enabled: true
+    max_file_size_mb: 10        # Max file size to read
+    allowed_extensions: ["*"]   # "*" = all extensions
+  
+  command_exec:
+    enabled: true
+    timeout: 300                 # Default timeout in seconds
+    safe_commands:               # Commands that auto-approve
+      - "ls"
+      - "cat"
+      - "head"
+      - "tail"
+      - "wc"
+      - "find"
+      - "which"
+      - "whoami"
+      - "pwd"
+      - "echo"
+      - "date"
+      - "uname"
+      - "nmap --version"
+      - "python --version"
+      - "pip --version"
+  
+  web_scraper:
+    enabled: true
+    max_pages: 10               # Max pages per scrape session
+    timeout: 60                 # Per-page timeout
+    store_in_qdrant: true       # Auto-store scrapes in vector DB

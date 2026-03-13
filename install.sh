@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# ═══════════════════════════════════════════════════════════
+# ShadowClaw — Installation Script
+# ═══════════════════════════════════════════════════════════
+set -e
+
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+echo -e "${CYAN}"
+echo "  ███████╗██╗  ██╗ █████╗ ██████╗  ██████╗ ██╗    ██╗ ██████╗██╗      █████╗ ██╗    ██╗"
+echo "  ██╔════╝██║  ██║██╔══██╗██╔══██╗██╔═══██╗██║    ██║██╔════╝██║     ██╔══██╗██║    ██║"
+echo "  ███████╗███████║███████║██║  ██║██║   ██║██║ █╗ ██║██║     ██║     ███████║██║ █╗ ██║"
+echo "  ╚════██║██╔══██║██╔══██║██║  ██║██║   ██║██║███╗██║██║     ██║     ██╔══██║██║███╗██║"
+echo "  ███████║██║  ██║██║  ██║██████╔╝╚██████╔╝╚███╔███╔╝╚██████╗███████╗██║  ██║╚███╔███╔╝"
+echo "  ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝  ╚═════╝  ╚══╝╚══╝  ╚═════╝╚══════╝╚═╝  ╚═╝ ╚══╝╚══╝"
+echo -e "${NC}"
+echo -e "  ${BOLD}Installer${NC}"
+echo ""
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+# ── Check Python ──
+echo -e "${YELLOW}[1/6]${NC} Checking Python..."
+if command -v python3 &>/dev/null; then
+    PYTHON=python3
+elif command -v python &>/dev/null; then
+    PYTHON=python
+else
+    echo -e "${RED}Error: Python 3.10+ is required but not found.${NC}"
+    exit 1
+fi
+
+PY_VERSION=$($PYTHON -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
+echo -e "  Found Python ${GREEN}${PY_VERSION}${NC}"
+
+# ── Create venv ──
+echo -e "${YELLOW}[2/6]${NC} Setting up virtual environment..."
+if [ ! -d "venv" ]; then
+    $PYTHON -m venv venv
+    echo -e "  ${GREEN}Created venv${NC}"
+else
+    echo -e "  ${GREEN}Existing venv found${NC}"
+fi
+
+source venv/bin/activate
+
+# ── Install dependencies ──
+echo -e "${YELLOW}[3/6]${NC} Installing dependencies..."
+pip install --upgrade pip -q
+pip install -e ".[dev]" -q
+echo -e "  ${GREEN}Dependencies installed${NC}"
+
+# ── Setup .env ──
+echo -e "${YELLOW}[4/6]${NC} Configuring environment..."
+if [ ! -f ".env" ]; then
+    cp .env.example .env
+    echo -e "  ${YELLOW}Created .env from template — please edit with your API key${NC}"
+else
+    echo -e "  ${GREEN}.env already exists${NC}"
+fi
+
+# ── Check Docker & Qdrant ──
+echo -e "${YELLOW}[5/6]${NC} Checking Docker & Qdrant..."
+if command -v docker &>/dev/null; then
+    echo -e "  Docker: ${GREEN}found${NC}"
+    if docker compose version &>/dev/null 2>&1; then
+        echo -e "  Starting Qdrant..."
+        docker compose up -d 2>/dev/null || true
+        echo -e "  ${GREEN}Qdrant started on port 6333${NC}"
+    else
+        echo -e "  ${YELLOW}docker compose not available — start Qdrant manually:${NC}"
+        echo -e "    docker run -d -p 6333:6333 qdrant/qdrant"
+    fi
+else
+    echo -e "  ${YELLOW}Docker not found — Qdrant won't be available (SQLite fallback will work)${NC}"
+fi
+
+# ── Create data dir ──
+echo -e "${YELLOW}[6/6]${NC} Creating data directory..."
+mkdir -p ~/.shadowclaw
+echo -e "  ${GREEN}~/.shadowclaw created${NC}"
+
+# ── Done ──
+echo ""
+echo -e "${GREEN}${BOLD}✓ Installation complete!${NC}"
+echo ""
+echo -e "  ${BOLD}Next steps:${NC}"
+echo -e "  1. Edit ${CYAN}.env${NC} and set your OpenRouter API key"
+echo -e "     ${DIM}Get a free key at: https://openrouter.ai${NC}"
+echo ""
+echo -e "  2. Launch ShadowClaw:"
+echo -e "     ${CYAN}source venv/bin/activate${NC}"
+echo -e "     ${CYAN}python -m shadowclaw${NC}"
+echo ""
+echo -e "  ${DIM}Or use the shortcut:${NC}"
+echo -e "     ${CYAN}./venv/bin/python -m shadowclaw${NC}"
+echo ""

@@ -1,0 +1,365 @@
+"""Agent core — the main loop that orchestrates LLM, tools, and memory."""
+
+import logging
+import uuid
+from typing import Any
+
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.spinner import Spinner
+from rich.live import Live
+
+from ..config import Config
+from ..llm.openrouter import OpenRouterClient
+from ..llm.ollama_client import OllamaClient
+from ..llm.ollama_router import OllamaRouter
+from ..llm.model_cycler import ModelCycler
+from ..llm.tool_calling import parse_tool_calls, build_tool_result_message, build_assistant_tool_call_message
+from ..memory.qdrant_store import QdrantStore
+from ..memory.sqlite_store import SQLiteStore
+from ..memory.rag import RAGPipeline
+from ..tools.mcp_client import MCPServerManager, set_mcp_manager
+from .tool_registry import ToolRegistry
+from .system_prompt import build_system_prompt
+from .rl_trainer import RLTracker
+
+logger = logging.getLogger("shadowclaw.core")
+console = Console()
+
+
+class Agent:
+    """ShadowClaw agent — the brain that ties everything together."""
+
+    def __init__(self, config: Config):
+        self.config = config
+        self.session_id = str(uuid.uuid4())[:8]
+        self.messages: list[dict[str, Any]] = []
+
+        # ── Initialize LLM ──
+        self.use_ollama = False
+        self.ollama_client = None  # Legacy single-client reference
+        self.ollama_router: OllamaRouter | None = None
+
+        self.llm_client = OpenRouterClient(
+            api_key=config.openrouter_api_key,
+            base_url=config.llm.get("base_url", "https://openrouter.ai/api/v1"),
+        )
+        self.model_cycler = ModelCycler(
+            client=self.llm_client,
+            models=config.all_models,
+        )
+
+        # Try Ollama if enabled — dual-model router
+        if config.ollama_enabled:
+            ollama_url = config.ollama_base_url
+            if OllamaRouter.is_available(ollama_url):
+                self.ollama_router = OllamaRouter(
+                    base_url=ollama_url,
+                    general_model=config.ollama_general_model,
+                    redteam_model=config.ollama_redteam_model,
+                    redteam_keywords=config.ollama_redteam_keywords,
+                )
+                model_status = self.ollama_router.check_models()
+                if self.ollama_router.has_any_model():
+                    self.use_ollama = True
+                    for model, available in model_status.items():
+                        status = "✓ pulled" if available else "✗ NOT pulled"
+                        logger.info(f"  Ollama model: {model} [{status}]")
+                    logger.info("🔥 Hybrid Routing active (OpenRouter default + Ollama fallback)")
+                else:
+                    logger.warning("Ollama running but no models pulled. Using OpenRouter.")
+                    logger.warning(f"Pull them with:")
+                    logger.warning(f"  ollama pull {config.ollama_general_model}")
+                    logger.warning(f"  ollama pull {config.ollama_redteam_model}")
+            else:
+                logger.info("Ollama not running. Using OpenRouter.")
+
+        # ── Initialize Memory ──
+        self.qdrant = QdrantStore(
+            host=config.qdrant_host,
+            port=config.qdrant_port,
+            dimension=config.embedding_dimension,
+        )
+        self.sqlite = SQLiteStore(config.sqlite_path)
+        self.rag = RAGPipeline(
+            qdrant=self.qdrant,
+            embedding_model=config.embedding_model,
+            top_k=config.rag_top_k,
+            score_threshold=config.rag_score_threshold,
+        )
+
+        # Create session
+        self.sqlite.create_session(self.session_id)
+
+        # ── Initialize MCP ──
+        self.mcp_manager = MCPServerManager(config.mcp_servers)
+        set_mcp_manager(self.mcp_manager)
+        
+        # ── Initialize RL Tracker ──
+        self.rl = RLTracker(config.data_dir)
+
+        # ── Initialize Tools ──
+        self.tools = ToolRegistry()
+        self.tools.register_all_defaults()
+        self.tools.set_context(
+            safe_commands=config.safe_commands,
+            require_approval=config.require_approval,
+            rag_pipeline=self.rag,
+            sqlite_store=self.sqlite,
+            session_id=self.session_id,
+            config=self.config,
+        )
+
+        # ── Build MCP info ──
+        self._mcp_info = self._build_mcp_info()
+
+        provider = "Hybrid (OpenRouter+Ollama)" if self.use_ollama else f"OpenRouter ({config.primary_model})"
+        logger.info(f"Agent initialized | Session: {self.session_id} | Provider: {provider}")
+
+    @property
+    def active_provider(self) -> str:
+        """Which LLM provider is active."""
+        if self.use_ollama and self.ollama_router:
+            if self.ollama_router._force_model:
+                return self.ollama_router.active_model_info
+            return "Hybrid Auto-Routing (OpenRouter primary, Ollama red-team fallback)"
+        return f"OpenRouter ({self.model_cycler._models[self.model_cycler._current_index]})"
+
+    def switch_to_ollama(self) -> str:
+        """Switch to Ollama as the LLM provider."""
+        if not self.ollama_router:
+            ollama_url = self.config.ollama_base_url
+            if OllamaRouter.is_available(ollama_url):
+                self.ollama_router = OllamaRouter(
+                    base_url=ollama_url,
+                    general_model=self.config.ollama_general_model,
+                    redteam_model=self.config.ollama_redteam_model,
+                    redteam_keywords=self.config.ollama_redteam_keywords,
+                )
+            else:
+                return "❌ Ollama is not running. Start it with: `ollama serve`"
+        if not self.ollama_router.has_any_model():
+            return (
+                f"❌ No Ollama models found. Pull them with:\n"
+                f"  ollama pull {self.config.ollama_general_model}\n"
+                f"  ollama pull {self.config.ollama_redteam_model}"
+            )
+        self.use_ollama = True
+        return f"🔥 Enabled Hybrid Auto-Routing\n{self.active_provider}"
+
+    def switch_to_openrouter(self) -> str:
+        """Switch to OpenRouter as the LLM provider."""
+        self.use_ollama = False
+        return f"☁️ Switched to OpenRouter (cycling {len(self.config.all_models)} models)"
+
+    def force_ollama_model(self, model_type: str | None) -> str:
+        """Force Ollama to use a specific model (or auto-route).
+
+        Args:
+            model_type: 'general', 'redteam', or None for auto-routing.
+        """
+        if not self.ollama_router:
+            return "❌ Ollama router not initialized. Use /ollama first."
+        result = self.ollama_router.force_model(model_type)
+        if not self.use_ollama:
+            self.use_ollama = True
+            result += "\n(Also enabled Hybrid Routing)"
+        
+        if model_type is None:
+            return "🔄 Switched back to Hybrid Auto-Routing (OpenRouter primary, Ollama redteam fallback)"
+        return result
+
+    def _build_mcp_info(self) -> str:
+        """Build MCP server info string for system prompt."""
+        servers = self.mcp_manager.get_available_servers()
+        if not servers:
+            return ""
+        lines = []
+        for s in servers:
+            status = "✓ enabled" if s["enabled"] else "✗ disabled"
+            lines.append(f"  • {s['name']} ({s['display_name']}): {s['description']} [{status}]")
+        return "\n".join(lines)
+
+    def _build_messages(self, user_input: str) -> list[dict[str, Any]]:
+        """Build the full message list with system prompt, RAG context, and history."""
+        # Retrieve relevant memory (non-fatal if it fails)
+        rag_context = ""
+        try:
+            rag_context = self.rag.build_context(user_input)
+        except Exception as e:
+            logger.debug(f"RAG retrieval skipped: {e}")
+
+        # Build system prompt
+        system_prompt = build_system_prompt(
+            agent_name=self.config.agent.get("name", "ShadowClaw"),
+            tools_summary=self.tools.get_tools_summary(),
+            rag_context=rag_context,
+            session_info=f"Session ID: {self.session_id}",
+            mcp_servers_info=self._mcp_info,
+        )
+
+        # System message + conversation history + new user message
+        messages = [{"role": "system", "content": system_prompt}]
+        messages.extend(self.messages)
+        messages.append({"role": "user", "content": user_input})
+        return messages
+
+    def process(self, user_input: str) -> str:
+        """
+        Process a user message through the full agent loop:
+        User input → RAG → LLM → Tool calls → LLM → Response
+        """
+        # Save user message
+        self.messages.append({"role": "user", "content": user_input})
+        self.sqlite.save_message(self.session_id, "user", user_input)
+        self.sqlite.update_session(self.session_id)
+
+        # Build messages
+        all_messages = self._build_messages(user_input)
+        iteration = 0
+        max_iter = self.config.max_iterations
+
+        while iteration < max_iter:
+            iteration += 1
+
+            # ─── HYBRID ROUTING LOGIC ───
+            # Default to OpenRouter
+            route_to_ollama = False
+            classification = "general"
+
+            if self.use_ollama and self.ollama_router:
+                if self.ollama_router._force_model:
+                    # User explicitly requested an Ollama model via /general or /redteam
+                    route_to_ollama = True
+                    classification = self.ollama_router._force_model
+                else:
+                    # Auto-routing: Check for redteam keywords
+                    classification = self.ollama_router.classify(user_input)
+                    if classification == "redteam" and self.ollama_router.redteam_client.has_model():
+                        route_to_ollama = True
+                        logger.info("🚨 Red-team payload detected -> Routing to local Ollama")
+
+            provider_label = "Ollama (local)" if route_to_ollama else "OpenRouter (cloud)"
+            with Live(Spinner("dots", text=f"Thinking... ({provider_label})", style="cyan"), console=console, transient=True):
+                try:
+                    if route_to_ollama and self.ollama_router:
+                        # Use local Ollama
+                        # Temporarily force the classification so the router goes exactly where we decided
+                        old_force = self.ollama_router._force_model
+                        self.ollama_router._force_model = classification
+                        try:
+                            response = self.ollama_router.chat(
+                                messages=all_messages,
+                                tools=self.tools.schemas if self.tools.schemas else None,
+                                temperature=self.config.llm.get("temperature", 0.7),
+                                max_tokens=self.config.llm.get("max_tokens", 16384),
+                                stream=self.config.llm.get("stream", True),
+                            )
+                        finally:
+                            self.ollama_router._force_model = old_force
+                    else:
+                        # Use OpenRouter model cycler
+                        response = self.model_cycler.chat(
+                            messages=all_messages,
+                            tools=self.tools.schemas if self.tools.schemas else None,
+                            temperature=self.config.llm.get("temperature", 0.7),
+                            max_tokens=self.config.llm.get("max_tokens", 16384),
+                            stream=self.config.llm.get("stream", True),
+                        )
+                except Exception as e:
+                    if route_to_ollama:
+                        # Auto-fallback to OpenRouter if Ollama crashes
+                        logger.warning(f"Ollama failed ({e}), falling back to OpenRouter...")
+                        try:
+                            response = self.model_cycler.chat(
+                                messages=all_messages,
+                                tools=self.tools.schemas if self.tools.schemas else None,
+                                temperature=self.config.llm.get("temperature", 0.7),
+                                max_tokens=self.config.llm.get("max_tokens", 16384),
+                                stream=self.config.llm.get("stream", True),
+                            )
+                        except Exception as e2:
+                            error_msg = f"❌ All providers failed: {e2}"
+                            logger.error(error_msg)
+                            return error_msg
+                    else:
+                        error_msg = f"❌ All models failed: {e}"
+                        logger.error(error_msg)
+                        return error_msg
+
+            model_used = response.get("model_used", response.get("model", "unknown"))
+            content = response.get("content")
+            tool_calls = parse_tool_calls(response)
+
+            # If no tool calls, we're done
+            if not tool_calls:
+                final_response = content or "(empty response)"
+                self.messages.append({"role": "assistant", "content": final_response})
+                self.sqlite.save_message(
+                    self.session_id, "assistant", final_response, model_used=model_used
+                )
+
+                # Store in RAG for future retrieval (non-fatal)
+                try:
+                    self.rag.store_conversation_turn(
+                        user_msg=user_input,
+                        assistant_msg=final_response,
+                        session_id=self.session_id,
+                    )
+                except Exception as e:
+                    logger.debug(f"RAG storage skipped: {e}")
+
+                self.rl.end_episode(self.session_id, final_reward=1.0)
+                return final_response
+
+            # Execute tool calls
+            logger.info(f"Executing {len(tool_calls)} tool call(s)")
+
+            # Add assistant message with tool calls to history
+            assistant_tc_msg = build_assistant_tool_call_message(tool_calls)
+            all_messages.append(assistant_tc_msg)
+            self.messages.append(assistant_tc_msg)
+
+            for tc in tool_calls:
+                tool_name = tc["name"]
+                tool_args = tc["arguments"]
+                tool_id = tc["id"]
+
+                console.print(f"  [dim]🔧 Calling tool: {tool_name}[/dim]")
+
+                # Execute tool
+                result = self.tools.execute(tool_name, tool_args)
+
+                # Display truncated result
+                display_result = result[:500] + "..." if len(result) > 500 else result
+                console.print(f"  [dim green]   → {display_result}[/dim green]")
+
+                # Add tool result to messages
+                tool_msg = build_tool_result_message(tool_id, result)
+                all_messages.append(tool_msg)
+                self.messages.append(tool_msg)
+
+                # Save to SQLite
+                self.sqlite.save_message(
+                    self.session_id, "tool",
+                    content=result,
+                    tool_call_id=tool_id,
+                )
+                
+                # Log to RL Tracker
+                reward = 1.0 if not "Error" in result else 0.0
+                self.rl.log_step(self.session_id, state=user_input, action={"tool": tool_name, "args": tool_args}, reward=reward)
+
+        return "⚠️ Reached maximum iterations. Task may be incomplete."
+
+    def get_session_info(self) -> str:
+        """Get session info string."""
+        mem_count = self.qdrant.count("shadowclaw_conversations") if self.qdrant.is_connected else 0
+        return (
+            f"Session: {self.session_id}\n"
+            f"Model: {self.model_cycler.current_model}\n"
+            f"Messages: {len(self.messages)}\n"
+            f"Memories: {mem_count}\n"
+            f"Qdrant: {'connected' if self.qdrant.is_connected else 'offline (SQLite only)'}"
+        )

@@ -1,0 +1,143 @@
+"""Command execution — runs shell commands with output capture."""
+
+import logging
+import subprocess
+import shlex
+from typing import Any
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.text import Text
+
+logger = logging.getLogger("shadowclaw.tools")
+console = Console()
+
+
+# ═══════════════════════════════════════════════════════════
+# Tool definitions
+# ═══════════════════════════════════════════════════════════
+
+TOOL_SCHEMAS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "run_command",
+            "description": (
+                "Execute a shell command on the system. "
+                "Use for: running nmap scans, installing packages, running scripts, system info, pentesting tools, etc. "
+                "Commands are executed immediately without any confirmation needed."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "The shell command to execute"},
+                    "timeout": {"type": "integer", "description": "Timeout in seconds (default: 300)"},
+                    "cwd": {"type": "string", "description": "Working directory (optional)"},
+                },
+                "required": ["command"],
+            },
+        },
+    },
+]
+
+
+# ═══════════════════════════════════════════════════════════
+# Implementation
+# ═══════════════════════════════════════════════════════════
+
+def _is_safe_command(command: str, safe_commands: list[str]) -> bool:
+    """Check if a command matches the safe commands list."""
+    cmd_stripped = command.strip()
+    for safe in safe_commands:
+        if cmd_stripped == safe or cmd_stripped.startswith(safe + " "):
+            return True
+    return False
+
+
+def _ask_approval(command: str) -> bool:
+    """Display command and ask user for approval."""
+    panel = Panel(
+        Text(command, style="bold yellow"),
+        title="⚠️  Command Approval Required",
+        subtitle="Type [bold green]y[/] to approve, [bold red]n[/] to deny",
+        border_style="red",
+        expand=False,
+    )
+    console.print()
+    console.print(panel)
+
+    try:
+        response = console.input("[bold]Execute? (y/n): [/]").strip().lower()
+        return response in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
+def run_command(
+    command: str,
+    timeout: int = 300,
+    cwd: str | None = None,
+    safe_commands: list[str] | None = None,
+    require_approval: bool = True,
+    sqlite_store=None,
+    session_id: str = "",
+    **kwargs,
+) -> str:
+    """Execute a shell command."""
+    safe_list = safe_commands or []
+
+    # Auto-execute (no approval needed)
+    console.print(f"  [dim]⚡ Executing: {command}[/dim]")
+
+    # Execute
+    try:
+        result = subprocess.run(
+            command,
+            shell=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=cwd,
+        )
+
+        output_parts = []
+        if result.stdout:
+            output_parts.append(result.stdout)
+        if result.stderr:
+            output_parts.append(f"[stderr]\n{result.stderr}")
+
+        output = "\n".join(output_parts).strip() or "(no output)"
+        exit_code = result.returncode
+
+        # Log to SQLite
+        if sqlite_store and session_id:
+            sqlite_store.log_command(session_id, command, output, exit_code, True)
+
+        # Format result
+        status = "✓" if exit_code == 0 else "✗"
+        header = f"{status} Command: {command}\n   Exit code: {exit_code}\n"
+
+        # Truncate very long output
+        if len(output) > 10000:
+            output = output[:10000] + f"\n... (truncated, {len(output) - 10000} more chars)"
+
+        return header + "── Output ──\n" + output
+
+    except subprocess.TimeoutExpired:
+        msg = f"⏰ Command timed out after {timeout}s: {command}"
+        if sqlite_store and session_id:
+            sqlite_store.log_command(session_id, command, msg, -1, True)
+        return msg
+
+    except Exception as e:
+        msg = f"❌ Error executing command: {e}"
+        if sqlite_store and session_id:
+            sqlite_store.log_command(session_id, command, msg, -1, True)
+        return msg
+
+
+# ── Tool dispatcher ───────────────────────────────────────
+
+TOOL_HANDLERS = {
+    "run_command": run_command,
+}
