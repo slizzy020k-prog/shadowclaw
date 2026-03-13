@@ -7,6 +7,7 @@ def build_system_prompt(
     agent_name: str = "ShadowClaw",
     tools_summary: str = "",
     rag_context: str = "",
+    tactical_lessons: str = "",
     session_info: str = "",
     mcp_servers_info: str = "",
 ) -> str:
@@ -65,6 +66,15 @@ The following context was retrieved from your memory as potentially relevant to 
 {rag_context}
 
 Use this information to provide more informed and contextual responses. If the memory is not relevant, ignore it.
+"""
+
+    if tactical_lessons:
+        prompt += f"""
+═══ TACTICAL LESSONS ═══
+
+The following are distilled rules and lessons from your past interactions. Follow these strictly when relevant:
+
+{tactical_lessons}
 """
 
     if session_info:

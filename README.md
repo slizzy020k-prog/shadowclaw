@@ -14,19 +14,30 @@ ShadowClaw uses a custom `OllamaRouter` to keyword-classify requests:
 - **General Tasks:** Routes to fast, capable cloud models (via OpenRouter).
 - **Red-Team Tasks:** Automatically diverts sensitive payloads (exploits, reverse shells, etc.) to a specialized, uncensored local model (e.g., `qwen3.5-uncensored` or `f0rc3ps/nu11secur1tyAIRedTeam`) running on Ollama.
 
-### 2. Autonomous Multi-Agent Swarm (`pyautogen`)
-When ShadowClaw encounters a complex, recursive coding challenge, it delegates the task to its internal AutoGen swarm (`ShadowClaw_Coder` and `ShadowClaw_Executor`).
-These two sub-agents converse, write code, execute it locally, parse the output for errors, and self-correct until the script successfully compiles and runs.
+### 2. Specialized Multi-Agent Swarm (`pyautogen`)
+When ShadowClaw encounters a complex, recursive coding challenge, it delegates the task to its internal AutoGen swarm. This isn't just a generic coder anymore; it's a team of specialists:
+- **ShadowClaw_Recon:** Focuses on service discovery and port scanning.
+- **ShadowClaw_Exploit:** Focuses on payload crafting and vulnerability research.
+- **ShadowClaw_Phish:** Focuses on social engineering and psychological pretexts.
+These agents collaborate in a `GroupChat` orchestrated by a `GroupChatManager` to solve multi-stage objectives.
 
 ### 3. Advanced Web Scraping & Bot Evasion
 Most AI agents use basic HTTP requests (`requests` or `BeautifulSoup`) to read the web, which get instantly blocked by Cloudflare, DataDome, and WAFs.
 ShadowClaw integrates **Scrapling** and **Playwright** to spin up headless Chromium instances with stealth fingerprints. It can bypass enterprise-grade bot protection (like Sannysoft) to scrape, parse into Markdown, and ingest target data into vector memory.
 
-### 4. Reinforcement Learning Telemetry
-Through **Agent Lightning**, ShadowClaw logs `(State, Action, Reward)` pairs to `.jsonl` files every time it executes a tool. This telemetry builds a proprietary dataset of *how to successfully navigate linux and hack systems*, allowing you to fine-tune your local Ollama models (via DPO or PPO) in the future.
+### 5. Recursive Memory & Reflections
+ShadowClaw now learns from its own history. Using the **Reflection Agent**, it reviews past session logs to distill tactical lessons (e.g., "Always use -sT scan for this domain"). These lessons are stored in a dedicated Qdrant collection and automatically injected into the system prompt for future tasks.
 
-### 5. Persistent Qdrant Memory
-All conversations, scraped websites, and knowledge items are chunked, embedded using `sentence-transformers/all-MiniLM-L6-v2`, and stored in a local Qdrant Vector Database. ShadowClaw dynamically searches this database when it needs context.
+### 6. Multimodal Vision ("Eyes")
+The inclusion of the `analyze_screen` tool allows the agent to take system screenshots and analyze them using local vision models (like Llama-3-Vision). It can now "see" browser results or desktop states directly.
+
+### 7. Stealth & Anti-Forensics
+Operational security is prioritized via:
+- `scrub_evidence`: Wipes bash history and temporary artifacts.
+- `obfuscate_python_code`: Wraps investigative payloads in evasion layers.
+
+### 8. Reinforcement Learning Telemetry
+Through **Agent Lightning**, ShadowClaw logs `(State, Action, Reward)` pairs. We provide an `RLDatasetBuilder` in `core/train_loop.py` to convert these trajectories into SFT datasets for local model fine-tuning.
 
 ---
 

@@ -18,7 +18,8 @@ DEFAULT_REDTEAM_KEYWORDS = [
     "privilege escalation", "buffer overflow", "credential dump",
     "phishing", "ransomware", "c2", "command and control",
     "persistence", "evasion", "obfuscation", "exploit development",
-    "vulnerability", "zero day", "inject", "brute force",
+    "vulnerability", "zero day", "inject", "brute force", "nmap",
+    "credential",
 ]
 
 

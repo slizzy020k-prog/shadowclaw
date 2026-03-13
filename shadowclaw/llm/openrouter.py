@@ -57,43 +57,45 @@ class OpenRouterClient:
 
     def _stream_chat(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         """Stream chat and accumulate into a single response dict."""
-        stream = self.client.chat.completions.create(**kwargs)
-
         content_parts: list[str] = []
         tool_calls_acc: dict[int, dict] = {}
         model_used = ""
         finish_reason = ""
 
-        for chunk in stream:
-            if not chunk.choices:
-                continue
-            delta = chunk.choices[0].delta
-            model_used = chunk.model or model_used
+        try:
+            stream = self.client.chat.completions.create(**kwargs)
+            for chunk in stream:
+                if not getattr(chunk, 'choices', None):
+                    continue
+                delta = chunk.choices[0].delta
+                model_used = getattr(chunk, 'model', model_used)
 
-            if chunk.choices[0].finish_reason:
-                finish_reason = chunk.choices[0].finish_reason
+                if getattr(chunk.choices[0], 'finish_reason', None):
+                    finish_reason = chunk.choices[0].finish_reason
 
-            # Content
-            if delta.content:
-                content_parts.append(delta.content)
+                # Content
+                if getattr(delta, 'content', None):
+                    content_parts.append(delta.content)
 
-            # Tool calls (streamed incrementally)
-            if delta.tool_calls:
-                for tc in delta.tool_calls:
-                    idx = tc.index
-                    if idx not in tool_calls_acc:
-                        tool_calls_acc[idx] = {
-                            "id": tc.id or "",
-                            "type": "function",
-                            "function": {"name": "", "arguments": ""},
-                        }
-                    if tc.id:
-                        tool_calls_acc[idx]["id"] = tc.id
-                    if tc.function:
-                        if tc.function.name:
-                            tool_calls_acc[idx]["function"]["name"] = tc.function.name
-                        if tc.function.arguments:
-                            tool_calls_acc[idx]["function"]["arguments"] += tc.function.arguments
+                # Tool calls (streamed incrementally)
+                if getattr(delta, 'tool_calls', None):
+                    for tc in delta.tool_calls:
+                        idx = getattr(tc, 'index', 0)
+                        if idx not in tool_calls_acc:
+                            tool_calls_acc[idx] = {
+                                "id": getattr(tc, 'id', ""),
+                                "type": "function",
+                                "function": {"name": "", "arguments": ""},
+                            }
+                        if getattr(tc, 'id', None):
+                            tool_calls_acc[idx]["id"] = tc.id
+                        if getattr(tc, 'function', None):
+                            if getattr(tc.function, 'name', None):
+                                tool_calls_acc[idx]["function"]["name"] = tc.function.name
+                            if getattr(tc.function, 'arguments', None):
+                                tool_calls_acc[idx]["function"]["arguments"] += tc.function.arguments
+        except Exception as e:
+            logger.error(f"Stream generation error: {e}")
 
         result: dict[str, Any] = {
             "content": "".join(content_parts) if content_parts else None,

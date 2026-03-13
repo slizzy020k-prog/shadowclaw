@@ -3,7 +3,7 @@
 import logging
 from typing import Any, Callable
 
-from ..tools import file_ops, command_exec, web_scraper, mcp_client, memory_search
+from ..tools import file_ops, command_exec, web_scraper, mcp_client, memory_search, vision_tool, stealth_tools
 from .autogen_worker import AutoGenSwarm
 
 logger = logging.getLogger("shadowclaw.core")
@@ -58,6 +58,61 @@ class ToolRegistry:
             return swarm.run_task(objective)
             
         self.register_module_tools(autogen_schema, {"delegate_to_autogen": handle_autogen})
+
+        # Register Vision Tool
+        vision_schema = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "analyze_screen",
+                    "description": "Capture the current full screen and analyze it with a vision model (like llama3.2-vision). Use this to 'see' what is on the desktop or in the browser.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "prompt": {"type": "string", "description": "What to look for or analyze in the screenshot."},
+                            "model": {"type": "string", "description": "Optional: vision model to use. Default 'llama3.2-vision'."}
+                        },
+                        "required": ["prompt"]
+                    }
+                }
+            }
+        ]
+        self.register_module_tools(vision_schema, {"analyze_screen": vision_tool.capture_screen_and_analyze})
+
+        # Register Stealth Tools
+        stealth_schema = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "scrub_evidence",
+                    "description": "Clean up traces of activity, including bash history and temporary workspace files.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "level": {"type": "string", "enum": ["standard", "deep"], "description": "Cleanup depth."}
+                        }
+                    }
+                }
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "obfuscate_python_code",
+                    "description": "Apply basic evasion/obfuscation to an existing Python script file.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "script_path": {"type": "string", "description": "Path to the .py file to obfuscate."}
+                        },
+                        "required": ["script_path"]
+                    }
+                }
+            }
+        ]
+        self.register_module_tools(stealth_schema, {
+            "scrub_evidence": stealth_tools.scrub_evidence,
+            "obfuscate_python_code": stealth_tools.obfuscate_python_code
+        })
         
         logger.info(f"Registered {len(self._handlers)} tools: {list(self._handlers.keys())}")
     @property

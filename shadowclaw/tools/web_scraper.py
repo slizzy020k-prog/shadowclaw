@@ -61,7 +61,7 @@ TOOL_SCHEMAS = [
 # Implementation
 # ═══════════════════════════════════════════════════════════
 
-def _run_async(coro):
+def _run_async(coro) -> Any:
     """Run an async coroutine in a sync context."""
     try:
         loop = asyncio.get_event_loop()
@@ -69,7 +69,9 @@ def _run_async(coro):
             # If there's already a running loop, create a new one in a thread
             import concurrent.futures
             with concurrent.futures.ThreadPoolExecutor() as pool:
-                return pool.submit(asyncio.run, coro).result()
+                def run_coro():
+                    return asyncio.run(coro)
+                return pool.submit(run_coro).result()  # type: ignore
         else:
             return loop.run_until_complete(coro)
     except RuntimeError:
@@ -83,11 +85,11 @@ async def _scrape_async(url: str, engine: str = "crawl4ai", extract_links: bool 
             from scrapling import StealthyFetcher
             import asyncio
             
-            def fetch_sync():
+            def fetch_sync(u: str):
                 fetcher = StealthyFetcher()
-                return fetcher.fetch(url)
+                return fetcher.fetch(u)
                 
-            response = await asyncio.to_thread(fetch_sync)
+            response = await asyncio.to_thread(fetch_sync, url)  # type: ignore
             
             import markdownify
             from bs4 import BeautifulSoup
@@ -166,6 +168,12 @@ async def _scrape_async(url: str, engine: str = "crawl4ai", extract_links: bool 
             "url": url,
             "error": str(e),
         }
+
+    return {
+        "success": False,
+        "url": url,
+        "error": "Execution fell through without returning a result.",
+    }
 
 
 def scrape_url(

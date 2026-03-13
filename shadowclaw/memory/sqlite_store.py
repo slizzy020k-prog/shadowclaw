@@ -215,6 +215,21 @@ class SQLiteStore:
         )
         self.conn.commit()
 
+    def session_exists(self, session_id: str) -> bool:
+        """Check if a session exists."""
+        row = self.conn.execute(
+            "SELECT 1 FROM sessions WHERE id = ?", (session_id,)
+        ).fetchone()
+        return row is not None
+
+    def delete_session(self, session_id: str):
+        """Delete a session and its associated data."""
+        self.conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        self.conn.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,))
+        self.conn.execute("DELETE FROM command_logs WHERE session_id = ?", (session_id,))
+        self.conn.execute("DELETE FROM scrape_logs WHERE session_id = ?", (session_id,))
+        self.conn.commit()
+
     # ── Search / Recall ─────────────────────────────────────
 
     def search_conversations(self, query: str, limit: int = 20) -> list[dict]:

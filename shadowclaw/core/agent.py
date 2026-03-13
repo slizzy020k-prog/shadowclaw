@@ -10,19 +10,20 @@ from rich.panel import Panel
 from rich.spinner import Spinner
 from rich.live import Live
 
-from ..config import Config
-from ..llm.openrouter import OpenRouterClient
-from ..llm.ollama_client import OllamaClient
-from ..llm.ollama_router import OllamaRouter
-from ..llm.model_cycler import ModelCycler
-from ..llm.tool_calling import parse_tool_calls, build_tool_result_message, build_assistant_tool_call_message
-from ..memory.qdrant_store import QdrantStore
-from ..memory.sqlite_store import SQLiteStore
-from ..memory.rag import RAGPipeline
-from ..tools.mcp_client import MCPServerManager, set_mcp_manager
-from .tool_registry import ToolRegistry
-from .system_prompt import build_system_prompt
-from .rl_trainer import RLTracker
+from shadowclaw.config import Config
+from shadowclaw.llm.openrouter import OpenRouterClient
+from shadowclaw.llm.ollama_client import OllamaClient
+from shadowclaw.llm.ollama_router import OllamaRouter
+from shadowclaw.llm.model_cycler import ModelCycler
+from shadowclaw.llm.tool_calling import parse_tool_calls, build_tool_result_message, build_assistant_tool_call_message
+from shadowclaw.memory.qdrant_store import QdrantStore
+from shadowclaw.memory.sqlite_store import SQLiteStore
+from shadowclaw.memory.rag import RAGPipeline
+from shadowclaw.tools.mcp_client import MCPServerManager, set_mcp_manager
+from shadowclaw.core.tool_registry import ToolRegistry
+from shadowclaw.core.system_prompt import build_system_prompt
+from shadowclaw.core.rl_trainer import RLTracker
+from shadowclaw.core.reflection_agent import ReflectionAgent
 
 logger = logging.getLogger("shadowclaw.core")
 console = Console()
@@ -33,7 +34,8 @@ class Agent:
 
     def __init__(self, config: Config):
         self.config = config
-        self.session_id = str(uuid.uuid4())[:8]
+        # Generate a short session ID
+        self.session_id = uuid.uuid4().hex[:8]
         self.messages: list[dict[str, Any]] = []
 
         # ── Initialize LLM ──
@@ -99,6 +101,9 @@ class Agent:
         # ── Initialize RL Tracker ──
         self.rl = RLTracker(config.data_dir)
 
+        # ── Initialize Reflection Agent ──
+        self.reflection = ReflectionAgent(self)
+
         # ── Initialize Tools ──
         self.tools = ToolRegistry()
         self.tools.register_all_defaults()
@@ -124,7 +129,7 @@ class Agent:
             if self.ollama_router._force_model:
                 return self.ollama_router.active_model_info
             return "Hybrid Auto-Routing (OpenRouter primary, Ollama red-team fallback)"
-        return f"OpenRouter ({self.model_cycler._models[self.model_cycler._current_index]})"
+        return f"OpenRouter ({self.model_cycler.current_model})"
 
     def switch_to_ollama(self) -> str:
         """Switch to Ollama as the LLM provider."""
@@ -185,16 +190,19 @@ class Agent:
         """Build the full message list with system prompt, RAG context, and history."""
         # Retrieve relevant memory (non-fatal if it fails)
         rag_context = ""
+        tactical_lessons = ""
         try:
             rag_context = self.rag.build_context(user_input)
+            tactical_lessons = self.reflection.get_tactical_context(user_input)
         except Exception as e:
-            logger.debug(f"RAG retrieval skipped: {e}")
+            logger.debug(f"Memory/Tactical retrieval skipped: {e}")
 
         # Build system prompt
         system_prompt = build_system_prompt(
             agent_name=self.config.agent.get("name", "ShadowClaw"),
             tools_summary=self.tools.get_tools_summary(),
             rag_context=rag_context,
+            tactical_lessons=tactical_lessons,
             session_info=f"Session ID: {self.session_id}",
             mcp_servers_info=self._mcp_info,
         )
@@ -205,7 +213,33 @@ class Agent:
         messages.append({"role": "user", "content": user_input})
         return messages
 
-    def process(self, user_input: str) -> str:
+    def reflect(self, limit_sessions: int = 5):
+        """Trigger tactical reflection on recent sessions."""
+        self.reflection.reflect_on_sessions(limit_sessions=limit_sessions)
+
+    def process_raw(self, prompt: str, model_preference: str = "general") -> str:
+        """
+        Processes a raw prompt thru the LLM without tool or iteration logic.
+        Used by sub-agents like Reflection for summarization tasks.
+        """
+        temp_messages = [{"role": "user", "content": prompt}]
+        
+        # Determine provider
+        use_ollama = False
+        if self.use_ollama and self.ollama_router:
+            if model_preference == "redteam":
+                use_ollama = True
+            elif self.ollama_router.classify(prompt) == "redteam":
+                use_ollama = True
+            elif self.ollama_router._force_model == "general":
+                use_ollama = True
+
+        if use_ollama:
+            return self.ollama_router.chat(temp_messages, stream=False)["content"]
+        else:
+            return self.model_cycler.chat(temp_messages, stream=False)["content"]
+
+    def process(self, user_input: str, force_ollama: bool = False) -> str:
         """
         Process a user message through the full agent loop:
         User input → RAG → LLM → Tool calls → LLM → Response
@@ -236,9 +270,12 @@ class Agent:
                 else:
                     # Auto-routing: Check for redteam keywords
                     classification = self.ollama_router.classify(user_input)
-                    if classification == "redteam" and self.ollama_router.redteam_client.has_model():
-                        route_to_ollama = True
-                        logger.info("🚨 Red-team payload detected -> Routing to local Ollama")
+                    if classification == "redteam":
+                        has_mdl = self.ollama_router.redteam_client.has_model()
+                        logger.info(f"DEBUG RUT: {classification} | has_model: {has_mdl}")
+                        if has_mdl:
+                            route_to_ollama = True
+                            logger.info("🚨 Red-team payload detected -> Routing to local Ollama")
 
             provider_label = "Ollama (local)" if route_to_ollama else "OpenRouter (cloud)"
             with Live(Spinner("dots", text=f"Thinking... ({provider_label})", style="cyan"), console=console, transient=True):
@@ -265,10 +302,12 @@ class Agent:
                             tools=self.tools.schemas if self.tools.schemas else None,
                             temperature=self.config.llm.get("temperature", 0.7),
                             max_tokens=self.config.llm.get("max_tokens", 16384),
-                            stream=self.config.llm.get("stream", True),
+                            stream=False,
                         )
                 except Exception as e:
                     if route_to_ollama:
+                        # Log the specific Ollama failure so we know why it failed
+                        logger.error(f"Ollama execution failed directly: {e}")
                         # Auto-fallback to OpenRouter if Ollama crashes
                         logger.warning(f"Ollama failed ({e}), falling back to OpenRouter...")
                         try:
@@ -277,10 +316,10 @@ class Agent:
                                 tools=self.tools.schemas if self.tools.schemas else None,
                                 temperature=self.config.llm.get("temperature", 0.7),
                                 max_tokens=self.config.llm.get("max_tokens", 16384),
-                                stream=self.config.llm.get("stream", True),
+                                stream=False,
                             )
                         except Exception as e2:
-                            error_msg = f"❌ All providers failed: {e2}"
+                            error_msg = f"❌ All providers failed. Ollama Err: {e} | OpenRouter Err: {e2}"
                             logger.error(error_msg)
                             return error_msg
                     else:
