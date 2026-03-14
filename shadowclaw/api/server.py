@@ -2,47 +2,64 @@
 
 from fastapi import FastAPI, WebSocket, Request, BackgroundTasks
 from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
 import uvicorn
 import json
 import asyncio
 import logging
-from typing import List
+from pathlib import Path
+from typing import List, Optional
 
 logger = logging.getLogger("shadowclaw.api")
 
-from shadowclaw.config import Config
-from shadowclaw.core.agent import Agent
-
 app = FastAPI(title="ShadowClaw Command Center")
-config = Config()
-agent = Agent(config)
+
+# Lazy-initialized globals — created during startup, NOT at import time.
+_agent = None
+_config = None
 
 # Store active websocket connections
 active_connections: List[WebSocket] = []
 
+
+def _get_agent():
+    """Get the lazily-initialized agent."""
+    global _agent, _config
+    if _agent is None:
+        from shadowclaw.config import Config
+        from shadowclaw.core.agent import Agent
+        _config = Config()
+        _agent = Agent(_config)
+    return _agent
+
+
 @app.on_event("startup")
 async def startup_event():
-    # Start the harvester background service
+    """Initialize the agent and start background services on server boot."""
+    agent = _get_agent()
     agent.harvester.start()
+    logger.info("ShadowClaw Command Center online.")
+
 
 @app.get("/")
 async def get():
-    with open("shadowclaw/ui/index.html", "r") as f:
+    # Resolve the HTML path relative to this file's location
+    html_path = Path(__file__).parent.parent / "ui" / "index.html"
+    with open(html_path, "r") as f:
         return HTMLResponse(content=f.read())
+
 
 @app.websocket("/ws/logs")
 async def websocket_logs(websocket: WebSocket):
     await websocket.accept()
     active_connections.append(websocket)
     try:
-        # Send a welcome message
         await websocket.send_text(json.dumps({"type": "log", "message": "Command Center Link Established.", "level": "info"}))
         while True:
             await websocket.receive_text()
     except Exception:
         if websocket in active_connections:
             active_connections.remove(websocket)
+
 
 class DashboardLogHandler(logging.Handler):
     """Custom logging handler that broadcasts to the dashboard."""
@@ -51,25 +68,34 @@ class DashboardLogHandler(logging.Handler):
         level = "info"
         if record.levelno >= logging.ERROR: level = "err"
         elif record.levelno >= logging.WARNING: level = "warn"
-        
-        # Broadcast asynchronously
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
+
+        try:
+            loop = asyncio.get_running_loop()
             asyncio.run_coroutine_threadsafe(broadcast_log(log_entry, level), loop)
+        except RuntimeError:
+            pass  # No running loop — skip broadcast
+
 
 # Hook into the main logger
 dash_handler = DashboardLogHandler()
 dash_handler.setFormatter(logging.Formatter('%(message)s'))
 logging.getLogger("shadowclaw").addHandler(dash_handler)
 
+
 async def broadcast_log(message: str, level: str = "info"):
     """Push a log message to all connected dashboard instances."""
     data = json.dumps({"type": "log", "message": message, "level": level})
-    for connection in active_connections:
-        await connection.send_text(data)
+    for connection in list(active_connections):
+        try:
+            await connection.send_text(data)
+        except Exception:
+            if connection in active_connections:
+                active_connections.remove(connection)
+
 
 @app.get("/api/status")
 async def get_status():
+    agent = _get_agent()
     return {
         "session_id": agent.session_id,
         "provider": "Hybrid (OpenRouter+Ollama)" if agent.use_ollama else "OpenRouter",
@@ -79,11 +105,12 @@ async def get_status():
         "autonomous_pilot": agent.autonomous_pilot
     }
 
+
 @app.get("/api/simulate/{specialist}")
 async def simulate_activity(specialist: str):
     """Trigger mock activity for a specialist to test UI."""
+    agent = _get_agent()
     if specialist in agent.specialist_activity:
-        # Simulate a tool execution name
         tool_map = {
             "recon": "list_directory",
             "exploit": "run_command",
@@ -94,28 +121,30 @@ async def simulate_activity(specialist: str):
         return {"status": "success", "message": f"Simulated activity for {specialist}"}
     return {"status": "error", "message": "Invalid specialist"}
 
+
 @app.post("/api/delegate")
 async def delegate_task(request: Request):
     """Receive and process a task from another ShadowClaw node."""
+    agent = _get_agent()
     data = await request.json()
     task_desc = data.get("task")
     if not task_desc:
         return {"status": "error", "message": "No task provided."}
-    
+
     logger.info(f"Swarm: Received delegated task: {task_desc}")
-    
-    # Process the task using the local agent
+
     try:
-        # We use process() which handles the full loop
         result = agent.process(task_desc)
         return {"status": "success", "result": result}
     except Exception as e:
         logger.error(f"Error processing delegated task: {e}")
         return {"status": "error", "message": str(e)}
 
+
 @app.post("/api/missions")
 async def create_mission(request: Request):
     """Create a new autonomous mission."""
+    agent = _get_agent()
     data = await request.json()
     objective = data.get("objective")
     if not objective:
@@ -123,20 +152,27 @@ async def create_mission(request: Request):
     mission = agent.orchestrator.create_mission(objective)
     return {"status": "success", "mission_id": mission.id}
 
+
 @app.get("/api/missions/{mission_id}")
 async def get_mission_status(mission_id: str):
     """Get the status and logs of a mission."""
+    agent = _get_agent()
     summary = agent.orchestrator.get_mission_summary(mission_id)
     return summary
+
 
 @app.post("/api/missions/{mission_id}/run")
 async def run_mission(mission_id: str, background_tasks: BackgroundTasks):
     """Run a mission in the background."""
+    agent = _get_agent()
     background_tasks.add_task(agent.orchestrator.run_mission, mission_id)
     return {"status": "success", "message": f"Mission {mission_id} started in background."}
 
+
 def start_server(host: str = "0.0.0.0", port: int = 8000):
+    """Entry point to start the uvicorn server."""
     uvicorn.run(app, host=host, port=port)
+
 
 if __name__ == "__main__":
     import argparse

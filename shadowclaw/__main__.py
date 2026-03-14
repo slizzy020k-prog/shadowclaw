@@ -8,16 +8,21 @@ import time
 from rich.console import Console
 from rich.table import Table
 
-from .cli import run_cli
-from .api.server import start_server
-from .config import Config
-from .utils.helpers import check_server_health
-
 console = Console()
 
 
-def display_system_status(config: Config, port: int):
+def _start_server_process(port: int):
+    """Import and start the server — called only inside the spawned process."""
+    from .api.server import start_server
+    start_server(port=port)
+
+
+def display_system_status(port: int):
     """Check and display the status of all sub-services."""
+    from .config import Config
+    from .utils.helpers import check_server_health
+
+    config = Config()
     table = Table(
         title="System Status",
         show_header=True,
@@ -60,30 +65,35 @@ def main():
 
     if args.server:
         console.print(f"[bold cyan][*] Starting ShadowClaw API Server on port {args.port}...[/]")
+        from .api.server import start_server
         start_server(port=args.port)
         return
 
     if args.cli:
+        from .cli import run_cli
         run_cli()
         return
 
     # Default Mode: Background API Server + Foreground CLI
     if not args.no_api:
         server_process = multiprocessing.Process(
-            target=start_server,
-            kwargs={"port": args.port},
+            target=_start_server_process,
+            args=(args.port,),
             daemon=True
         )
         server_process.start()
         # Give the server time to bind
-        time.sleep(2.0)
-        config = Config()
-        display_system_status(config, args.port)
+        time.sleep(2.5)
+        display_system_status(args.port)
 
+    from .cli import run_cli
     run_cli()
 
 
 if __name__ == "__main__":
     if sys.platform != "win32":
-        multiprocessing.set_start_method("spawn", force=True)
+        try:
+            multiprocessing.set_start_method("spawn", force=True)
+        except RuntimeError:
+            pass  # Already set
     main()
