@@ -71,17 +71,17 @@ cd shadowclaw
 
 ## 🚀 Usage
 
-First, copy the example environment file and add your OpenRouter API key so the primary routing engine can function:
-```bash
-cp .env.example .env
-# Edit .env and insert your OPENROUTER_API_KEY
-```
+ShadowClaw now features a **Unified Command Center**. Running the main module starts the background API server (for the dashboard) and the primary interactive CLI simultaneously.
 
-Start the interactive agent loop:
 ```bash
+# Start the full ecosystem (CLI + Background Dashboard)
 python -m shadowclaw
 ```
-*(Or if using the venv directly: `./venv/bin/python -m shadowclaw`)*
+
+### Advanced Startup Options
+- **CLI Only**: `python -m shadowclaw --cli`
+- **Server Only**: `python -m shadowclaw --server --port 8080`
+- **Custom Harbor**: By default, the API server binds to `http://localhost:8080`.
 
 Ask it to perform a task:
 * *"Scrape https://bot.sannysoft.com using the scrapling engine and extract the headers."*

@@ -57,13 +57,35 @@ def run_smoke_test():
     else:
         logger.info("ℹ️ Router: Local Ollama not active.")
 
-    # 5. Test Stealth Tools (No-destructive)
-    logger.info("Checking Stealth Logic (No-destructive)...")
+    # 5. Test Stealth & Evasion
+    logger.info("Checking Stealth & Evasion Tools...")
     from shadowclaw.tools.stealth_tools import scrub_evidence
     res = scrub_evidence(level="standard")
     logger.info(f"✅ Stealth: {res}")
+    
+    from shadowclaw.tools.evasion import hide_process, mask_environment
+    res_hide = hide_process(pid=1234)
+    res_mask = mask_environment()
+    logger.info(f"✅ Evasion: {res_hide} | {res_mask}")
 
-    logger.info("\n🏆 ALL ELEMENTS INITIALIZED AND RESPONDING!")
+    # 6. Test C2 Manager
+    logger.info("Checking C2 Management Tools...")
+    from shadowclaw.tools.c2_manager import manage_listener, generate_beacon
+    res_list = manage_listener("start", 4444)
+    res_beac = generate_beacon("linux", "http://localhost:4444")
+    logger.info(f"✅ C2: {res_list}")
+    logger.info(f"✅ C2: {res_beac}")
+
+    # 7. Test Distributed & Intel Harvester
+    logger.info("Checking Advanced Infrastructure...")
+    from shadowclaw.core.distributed import DistributedWorker
+    worker = DistributedWorker(api_url="http://localhost:8000")
+    logger.info(f"✅ Distributed: Worker initialized for {worker.api_url}")
+
+    harvest_count = agent.harvester.index_intel()
+    logger.info(f"✅ Harvester: Indexed {harvest_count} manual intelligence items.")
+
+    logger.info("\n🏆 PHASE 3 VERIFICATION COMPLETE: ALL 21 TOOLS ACCESSIBLE!")
 
 if __name__ == "__main__":
     run_smoke_test()

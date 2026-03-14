@@ -37,6 +37,21 @@ def safe_json(obj: Any) -> str:
         return str(obj)
 
 
+def check_server_health(url: str, timeout: float = 1.0) -> bool:
+    """Check if a server is reachable via GET request."""
+    import http.client
+    from urllib.parse import urlparse
+    
+    try:
+        parsed = urlparse(url)
+        conn = http.client.HTTPConnection(parsed.netloc, timeout=timeout)
+        conn.request("GET", parsed.path or "/")
+        res = conn.getresponse()
+        return res.status < 500
+    except Exception:
+        return False
+
+
 def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
     """Split text into overlapping chunks for embedding."""
     if len(text) <= chunk_size:

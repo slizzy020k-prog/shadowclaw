@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShadowClaw | Command Center</title>
+    <style>
+        :root {
+            --bg-color: #0b0e14;
+            --panel-bg: rgba(20, 24, 33, 0.8);
+            --accent-color: #00ff9d;
+            --text-color: #e0e6ed;
+            --border-color: rgba(0, 255, 157, 0.2);
+            --log-info: #00ff9d;
+            --log-warn: #ffcc00;
+            --log-err: #ff4d4d;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(90deg, #0b0e14 0%, #1a1f29 100%);
+        }
+
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            color: var(--accent-color);
+            text-shadow: 0 0 10px rgba(0, 255, 157, 0.5);
+        }
+
+        .status-bar {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+        }
+
+        .status-pill {
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: rgba(0, 255, 157, 0.1);
+            border: 1px solid var(--border-color);
+        }
+
+        main {
+            display: grid;
+            grid-template-columns: 350px 1fr 300px;
+            flex: 1;
+            gap: 20px;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .panel-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        #log-container {
+            flex: 1;
+            padding: 16px;
+            font-family: 'Fira Code', monospace;
+            font-size: 13px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .log-entry {
+            display: flex;
+            gap: 10px;
+        }
+
+        .log-time { color: #666; }
+        .log-msg.info { color: var(--log-info); }
+        .log-msg.warn { color: var(--log-warn); }
+        .log-msg.err { color: var(--log-err); }
+
+        .viz-area {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .node-graph {
+            flex: 1;
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #444;
+            font-style: italic;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding: 16px;
+        }
+
+        .stat-card {
+            background: rgba(255,255,255,0.02);
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-val { font-size: 24px; font-weight: bold; color: var(--accent-color); }
+        .stat-label { font-size: 10px; color: #888; }
+
+        .mission-item {
+            padding: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 13px;
+        }
+        .mission-status {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            margin-right: 5px;
+        }
+        .status-running { background: rgba(0, 255, 157, 0.2); color: var(--accent-color); }
+        .status-completed { background: rgba(0, 136, 85, 0.2); color: #00ff9d; }
+
+        .loot-item {
+            background: rgba(255,255,255,0.03);
+            margin: 8px;
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.1);
+            font-size: 12px;
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">SHADOWCLAW_C2</div>
+        <div class="status-bar" id="status-bar">
+            <!-- Populated via API -->
+        </div>
+    </header>
+
+    <main>
+        <!-- Left: Tactics & Knowledge -->
+        <div class="panel">
+            <div class="panel-header">Tactical Nodes</div>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-val" id="tools-count">0</div>
+                    <div class="stat-label">ACTIVE TOOLS</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-val">100%</div>
+                    <div class="stat-label">STEALTH RATING</div>
+                </div>
+            </div>
+            <div style="flex:1; padding: 20px;">
+                <div style="color: #666; font-size: 12px;">Active Specialists:</div>
+                <ul id="specialist-list" style="list-style: none; padding: 0; font-size: 14px; margin-top: 10px;">
+                    <li id="spec-recon">○ Recon Specialist [INACTIVE]</li>
+                    <li id="spec-exploit">○ Exploit Specialist [INACTIVE]</li>
+                    <li id="spec-phish">○ Phish Specialist [INACTIVE]</li>
+                    <li id="spec-stealth">○ Stealth Specialist [INACTIVE]</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Center: Swarm Visuals -->
+        <div class="viz-area">
+            <div class="panel" style="flex: 2;">
+                <div class="panel-header">Mission Control Nexus</div>
+                <div id="mission-container" style="overflow-y: auto;">
+                    <div style="padding: 20px; color: #555; font-style: italic; text-align: center;">
+                        Initialize a mission via the agent to see tactical progress here.
+                    </div>
+                </div>
+            </div>
+            <div class="panel" style="flex: 1;">
+                <div class="panel-header">Live Telemetry</div>
+                <div id="log-container">
+                    <div class="log-entry">
+                        <span class="log-time">[22:45:01]</span>
+                        <span class="log-msg info">System initialization complete.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Loot & Memory -->
+        <div class="panel">
+            <div class="panel-header">Nexus Loot Gallery</div>
+            <div id="loot-container" style="overflow-y: auto;">
+                <div style="padding: 16px; font-size: 12px; color: #888;">
+                    Searching Qdrant for intelligence artifacts...
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        async function updateStatus() {
+            try {
+                const res = await fetch('/api/status');
+                const data = await res.json();
+                document.getElementById('status-bar').innerHTML = `
+                    <div class="status-pill" id="autopilot-pill" style="display:none; color: cyan; border-color: cyan; text-shadow: 0 0 5px cyan;">AUTO-PILOT ACTIVE</div>
+                    <div class="status-pill">SID: ${data.session_id}</div>
+                    <div class="status-pill">PROV: ${data.provider}</div>
+                `;
+                
+                if (data.autonomous_pilot) {
+                    document.getElementById('autopilot-pill').style.display = 'block';
+                }
+
+                document.getElementById('tools-count').innerText = data.tools_count;
+                
+                // Update specialists
+                const now = Date.now() / 1000;
+                for (const [spec, lastActive] of Object.entries(data.specialists)) {
+                    const el = document.getElementById(`spec-${spec}`);
+                    if (!el) continue;
+                    
+                    const diff = now - lastActive;
+                    if (lastActive === 0) {
+                        el.innerHTML = `○ ${spec.toUpperCase()} Specialist [INACTIVE]`;
+                        el.style.color = '#666';
+                    } else if (diff < 30) {
+                        el.innerHTML = `<span style="color: var(--accent-color);">●</span> ${spec.toUpperCase()} Specialist [ACTIVE]`;
+                        el.style.color = 'var(--accent-color)';
+                        el.style.textShadow = '0 0 5px var(--accent-color)';
+                    } else {
+                        el.innerHTML = `<span style="color: #008855;">●</span> ${spec.toUpperCase()} Specialist [IDLE]`;
+                        el.style.color = '#008855';
+                        el.style.textShadow = 'none';
+                    }
+                }
+            } catch(e) {}
+        }
+        setInterval(updateStatus, 5000);
+        updateStatus();
+
+        async function updateMissions() {
+            try {
+                // We'd fetch actual missions here if the API was ready
+                // For now, let's keep it proactive.
+            } catch(e) {}
+        }
+        setInterval(updateMissions, 10000);
+
+        // WebSocket for live logs
+        const ws = new WebSocket(`ws://${location.host}/ws/logs`);
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            if (data.type === 'log') {
+                const container = document.getElementById('log-container');
+                const entry = document.createElement('div');
+                entry.className = 'log-entry';
+                const now = new Date();
+                const time = `${now.getHours()}:${now.getMinutes()}:${now.getSeconds()}`;
+                entry.innerHTML = `
+                    <span class="log-time">[${time}]</span>
+                    <span class="log-msg ${data.level}">${data.message}</span>
+                `;
+                container.appendChild(entry);
+                container.scrollTop = container.scrollHeight;
+            }
+        };
+    </script>
+</body>
+</html>

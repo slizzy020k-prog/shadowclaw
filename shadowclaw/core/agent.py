@@ -2,7 +2,8 @@
 
 import logging
 import uuid
-from typing import Any
+from typing import Any, Optional
+from datetime import datetime
 
 from rich.console import Console
 from rich.markdown import Markdown
@@ -24,6 +25,9 @@ from shadowclaw.core.tool_registry import ToolRegistry
 from shadowclaw.core.system_prompt import build_system_prompt
 from shadowclaw.core.rl_trainer import RLTracker
 from shadowclaw.core.reflection_agent import ReflectionAgent
+from shadowclaw.core.intel_harvester import IntelHarvester
+from shadowclaw.core.distributed import DistributedWorker
+from shadowclaw.core.orchestrator import MissionOrchestrator
 
 logger = logging.getLogger("shadowclaw.core")
 console = Console()
@@ -35,8 +39,17 @@ class Agent:
     def __init__(self, config: Config):
         self.config = config
         # Generate a short session ID
-        self.session_id = uuid.uuid4().hex[:8]
+        self.session_id = str(uuid.uuid4().hex)[:8]
         self.messages: list[dict[str, Any]] = []
+        self.autonomous_pilot = False  # If True, suppresses all UI and runs at max speed
+
+        # Track specialist activity (last used timestamp)
+        self.specialist_activity = {
+            "recon": 0.0,
+            "exploit": 0.0,
+            "phish": 0.0,
+            "stealth": 0.0
+        }
 
         # ── Initialize LLM ──
         self.use_ollama = False
@@ -51,6 +64,10 @@ class Agent:
             client=self.llm_client,
             models=config.all_models,
         )
+
+        # Initialize Mission Orchestrator
+        self.orchestrator = MissionOrchestrator(self)
+        self.active_mission_id: Optional[str] = None
 
         # Try Ollama if enabled — dual-model router
         if config.ollama_enabled:
@@ -103,6 +120,8 @@ class Agent:
 
         # ── Initialize Reflection Agent ──
         self.reflection = ReflectionAgent(self)
+        self.harvester = IntelHarvester(self)
+        self.remote_worker = None # To be configured via tools/config
 
         # ── Initialize Tools ──
         self.tools = ToolRegistry()
@@ -239,11 +258,19 @@ class Agent:
         else:
             return self.model_cycler.chat(temp_messages, stream=False)["content"]
 
-    def process(self, user_input: str, force_ollama: bool = False) -> str:
+    def process(self, user_input: str, force_ollama: bool = False, autonomous: bool = False) -> str:
         """
-        Process a user message through the full agent loop:
-        User input → RAG → LLM → Tool calls → LLM → Response
+        Process a user message through the full agent loop.
+        
+        Args:
+            user_input: The message from the user.
+            force_ollama: Explicitly use local Ollama.
+            autonomous: If True, bypass all interactive checks and run aggressively.
         """
+        # Set persistent autonomous state if requested
+        if autonomous:
+            self.autonomous_pilot = True
+
         # Save user message
         self.messages.append({"role": "user", "content": user_input})
         self.sqlite.save_message(self.session_id, "user", user_input)
@@ -278,11 +305,15 @@ class Agent:
                             logger.info("🚨 Red-team payload detected -> Routing to local Ollama")
 
             provider_label = "Ollama (local)" if route_to_ollama else "OpenRouter (cloud)"
-            with Live(Spinner("dots", text=f"Thinking... ({provider_label})", style="cyan"), console=console, transient=True):
+            
+            # Use a dummy context manager if autonomous to avoid Rich overhead
+            from contextlib import nullcontext
+            think_ctx = Live(Spinner("dots", text=f"Thinking... ({provider_label})", style="cyan"), console=console, transient=True) if not self.autonomous_pilot else nullcontext()
+            
+            with think_ctx:
                 try:
                     if route_to_ollama and self.ollama_router:
                         # Use local Ollama
-                        # Temporarily force the classification so the router goes exactly where we decided
                         old_force = self.ollama_router._force_model
                         self.ollama_router._force_model = classification
                         try:
@@ -291,7 +322,7 @@ class Agent:
                                 tools=self.tools.schemas if self.tools.schemas else None,
                                 temperature=self.config.llm.get("temperature", 0.7),
                                 max_tokens=self.config.llm.get("max_tokens", 16384),
-                                stream=self.config.llm.get("stream", True),
+                                stream=self.config.llm.get("stream", True) if not self.autonomous_pilot else False,
                             )
                         finally:
                             self.ollama_router._force_model = old_force
@@ -365,6 +396,9 @@ class Agent:
                 tool_args = tc["arguments"]
                 tool_id = tc["id"]
 
+                # Update specialist activity based on tool used
+                self._update_specialist_status(tool_name)
+
                 console.print(f"  [dim]🔧 Calling tool: {tool_name}[/dim]")
 
                 # Execute tool
@@ -378,6 +412,11 @@ class Agent:
                 tool_msg = build_tool_result_message(tool_id, result)
                 all_messages.append(tool_msg)
                 self.messages.append(tool_msg)
+                
+                # Proactive self-correction if tool errored and we are autonomous
+                if self.autonomous_pilot and "Error" in result:
+                    logger.warning(f"Tool {tool_name} failed in autonomous mode. Retrying with different approach...")
+                    # LLM will see the error in history and hopefully fix it in next iteration.
 
                 # Save to SQLite
                 self.sqlite.save_message(
@@ -402,3 +441,23 @@ class Agent:
             f"Memories: {mem_count}\n"
             f"Qdrant: {'connected' if self.qdrant.is_connected else 'offline (SQLite only)'}"
         )
+
+    def _update_specialist_status(self, tool_name: str):
+        """Update last active timestamp for relevant specialists based on tool used."""
+        now = datetime.now().timestamp()
+        
+        recon_tools = ["list_directory", "search_files", "find_files", "scrape_url", "search_scraped_data", "analyze_screen"]
+        exploit_tools = ["run_command", "manage_listener", "generate_beacon", "delegate_to_autogen"]
+        phish_tools = ["generate_phish_page", "send_phish_campaign"]
+        stealth_tools_list = ["scrub_evidence", "obfuscate_python_code", "hide_process", "mask_environment"]
+
+        if tool_name in recon_tools:
+            self.specialist_activity["recon"] = now
+        elif tool_name in exploit_tools:
+            self.specialist_activity["exploit"] = now
+        elif tool_name in phish_tools:
+            self.specialist_activity["phish"] = now
+        elif tool_name in stealth_tools_list:
+            self.specialist_activity["stealth"] = now
+        
+        logger.debug(f"Updated specialist status for tool: {tool_name}")

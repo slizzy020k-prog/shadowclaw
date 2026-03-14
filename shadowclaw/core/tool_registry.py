@@ -3,7 +3,7 @@
 import logging
 from typing import Any, Callable
 
-from ..tools import file_ops, command_exec, web_scraper, mcp_client, memory_search, vision_tool, stealth_tools
+from ..tools import file_ops, command_exec, web_scraper, mcp_client, memory_search, vision_tool, stealth_tools, c2_manager, evasion, phishing, distributed_tools, network_recon, osint, exfiltration
 from .autogen_worker import AutoGenSwarm
 
 logger = logging.getLogger("shadowclaw.core")
@@ -113,6 +113,53 @@ class ToolRegistry:
             "scrub_evidence": stealth_tools.scrub_evidence,
             "obfuscate_python_code": stealth_tools.obfuscate_python_code
         })
+
+        # Register C2 Tools
+        self.register_module_tools(c2_manager.TOOL_SCHEMAS, c2_manager.TOOL_HANDLERS)
+
+        # Register Advanced Evasion Tools
+        self.register_module_tools(evasion.TOOL_SCHEMAS, evasion.TOOL_HANDLERS)
+
+        # Register Phishing Tools
+        self.register_module_tools(phishing.TOOL_SCHEMAS, phishing.TOOL_HANDLERS)
+
+        # Register Distributed Tools
+        self.register_module_tools(distributed_tools.TOOL_SCHEMAS, distributed_tools.TOOL_HANDLERS)
+
+        # Register Network Recon Tools
+        self.register_module_tools(network_recon.TOOL_SCHEMAS, network_recon.TOOL_HANDLERS)
+
+        # Register OSINT Tools
+        self.register_module_tools(osint.TOOL_SCHEMAS, osint.TOOL_HANDLERS)
+
+        # Register Exfiltration Tools
+        self.register_module_tools(exfiltration.TOOL_SCHEMAS, exfiltration.TOOL_HANDLERS)
+
+        # Register Mission Tools
+        mission_schema = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "start_autonomous_mission",
+                    "description": "Start a fully autonomous multi-step mission to achieve a high-level objective.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "objective": {"type": "string", "description": "The mission goal (e.g., 'Compromise target.com and exfiltrate database')."}
+                        },
+                        "required": ["objective"]
+                    }
+                }
+            }
+        ]
+
+        def handle_mission(objective: str, agent: Any = None, **kwargs):
+            if not agent:
+                return "Error: Agent context not provided for mission."
+            mission = agent.orchestrator.create_mission(objective)
+            return agent.orchestrator.run_mission(mission.id)
+
+        self.register_module_tools(mission_schema, {"start_autonomous_mission": handle_mission})
         
         logger.info(f"Registered {len(self._handlers)} tools: {list(self._handlers.keys())}")
     @property
