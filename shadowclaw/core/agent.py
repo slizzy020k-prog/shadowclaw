@@ -17,6 +17,7 @@ from shadowclaw.llm.ollama_client import OllamaClient
 from shadowclaw.llm.ollama_router import OllamaRouter
 from shadowclaw.llm.model_cycler import ModelCycler
 from shadowclaw.llm.tool_calling import parse_tool_calls, build_tool_result_message, build_assistant_tool_call_message
+from shadowclaw.llm.token_counter import count_message_tokens, trim_messages, get_context_limit
 from shadowclaw.memory.qdrant_store import QdrantStore
 from shadowclaw.memory.sqlite_store import SQLiteStore
 from shadowclaw.memory.rag import RAGPipeline
@@ -123,9 +124,10 @@ class Agent:
         self.harvester = IntelHarvester(self)
         self.remote_worker = None # To be configured via tools/config
 
-        # ── Initialize Tools ──
+        # ── Initialize Tools (Auto-Discovery) ──
         self.tools = ToolRegistry()
-        self.tools.register_all_defaults()
+        self.tools.auto_discover()           # Scan shadowclaw/tools/ for TOOL_SCHEMAS/TOOL_HANDLERS
+        self.tools.register_special_tools()  # AutoGen, Vision, Stealth, Mission
         self.tools.set_context(
             safe_commands=config.safe_commands,
             require_approval=config.require_approval,
@@ -133,6 +135,7 @@ class Agent:
             sqlite_store=self.sqlite,
             session_id=self.session_id,
             config=self.config,
+            agent=self,
         )
 
         # ── Build MCP info ──
@@ -276,8 +279,12 @@ class Agent:
         self.sqlite.save_message(self.session_id, "user", user_input)
         self.sqlite.update_session(self.session_id)
 
-        # Build messages
+        # Build messages and enforce token budget
         all_messages = self._build_messages(user_input)
+        model_name = self.model_cycler.current_model
+        context_limit = get_context_limit(model_name)
+        token_budget = int(context_limit * 0.85)  # Leave 15% headroom for response
+        all_messages = trim_messages(all_messages, max_tokens=token_budget)
         iteration = 0
         max_iter = self.config.max_iterations
 

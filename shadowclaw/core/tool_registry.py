@@ -1,12 +1,27 @@
-"""Tool Registry — discovers and dispatches all agent tools."""
+"""Tool Registry — auto-discovers and dispatches all agent tools."""
 
+import importlib
 import logging
+import pkgutil
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from pathlib import Path
 from typing import Any, Callable
 
-from ..tools import file_ops, command_exec, web_scraper, mcp_client, memory_search, vision_tool, stealth_tools, c2_manager, evasion, phishing, distributed_tools, network_recon, osint, exfiltration
-from .autogen_worker import AutoGenSwarm
-
 logger = logging.getLogger("shadowclaw.core")
+
+# Default timeout for tool execution (seconds)
+DEFAULT_TOOL_TIMEOUT = 120
+
+# Tools that are allowed longer timeouts (e.g., nmap scans, web scraping)
+EXTENDED_TIMEOUT_TOOLS = {
+    "run_command": 300,
+    "scrape_url": 180,
+    "delegate_to_autogen": 600,
+    "start_autonomous_mission": 600,
+    "port_scan": 300,
+    "enumerate_services": 180,
+    "shodan_search": 60,
+}
 
 
 class ToolRegistry:
@@ -15,7 +30,7 @@ class ToolRegistry:
     def __init__(self):
         self._schemas: list[dict] = []
         self._handlers: dict[str, Callable] = {}
-        self._context: dict[str, Any] = {}  # shared context injected into tool calls
+        self._context: dict[str, Any] = {}
 
     def register_module_tools(self, schemas: list[dict], handlers: dict[str, Callable]):
         """Register tools from a module."""
@@ -26,15 +41,45 @@ class ToolRegistry:
         """Set shared context that gets passed to all tool handlers."""
         self._context.update(kwargs)
 
-    def register_all_defaults(self):
-        """Register all built-in tools."""
-        self.register_module_tools(file_ops.TOOL_SCHEMAS, file_ops.TOOL_HANDLERS)
-        self.register_module_tools(command_exec.TOOL_SCHEMAS, command_exec.TOOL_HANDLERS)
-        self.register_module_tools(web_scraper.TOOL_SCHEMAS, web_scraper.TOOL_HANDLERS)
-        self.register_module_tools(mcp_client.TOOL_SCHEMAS, mcp_client.TOOL_HANDLERS)
-        self.register_module_tools(memory_search.TOOL_SCHEMAS, memory_search.TOOL_HANDLERS)
+    def auto_discover(self):
+        """
+        Auto-discover all tool modules in shadowclaw/tools/.
         
-        # Register AutoGen dynamic tool
+        Any module that exports TOOL_SCHEMAS (list) and TOOL_HANDLERS (dict)
+        will be automatically registered. This means adding a new tool is 
+        just creating a single file — no other edits needed.
+        """
+        tools_package_path = Path(__file__).parent.parent / "tools"
+        tools_package = "shadowclaw.tools"
+
+        discovered_count = 0
+
+        for finder, module_name, is_pkg in pkgutil.iter_modules([str(tools_package_path)]):
+            if module_name.startswith("_"):
+                continue  # skip __init__, __pycache__, etc.
+
+            full_module_name = f"{tools_package}.{module_name}"
+            try:
+                mod = importlib.import_module(full_module_name)
+                schemas = getattr(mod, "TOOL_SCHEMAS", None)
+                handlers = getattr(mod, "TOOL_HANDLERS", None)
+
+                if schemas and handlers:
+                    self.register_module_tools(schemas, handlers)
+                    tool_names = list(handlers.keys())
+                    logger.debug(f"Auto-discovered {full_module_name}: {tool_names}")
+                    discovered_count += len(tool_names)
+            except Exception as e:
+                logger.warning(f"Skipping {full_module_name}: {e}")
+
+        logger.info(f"Auto-discovered {discovered_count} tools from {tools_package}")
+
+    def register_special_tools(self, config: Any = None):
+        """Register tools that require special setup (AutoGen, Vision, Mission)."""
+        from ..tools import vision_tool, stealth_tools
+        from .autogen_worker import AutoGenSwarm
+
+        # AutoGen delegation
         autogen_schema = [{
             "type": "function",
             "function": {
@@ -49,37 +94,34 @@ class ToolRegistry:
                 }
             }
         }]
-        
-        # We need config context for AutoGenSwarm
+
         def handle_autogen(objective: str, config: Any = None, **kwargs):
             if not config:
                 return "Error: Agent Config not provided in context."
             swarm = AutoGenSwarm(config)
             return swarm.run_task(objective)
-            
+
         self.register_module_tools(autogen_schema, {"delegate_to_autogen": handle_autogen})
 
-        # Register Vision Tool
-        vision_schema = [
-            {
-                "type": "function",
-                "function": {
-                    "name": "analyze_screen",
-                    "description": "Capture the current full screen and analyze it with a vision model (like llama3.2-vision). Use this to 'see' what is on the desktop or in the browser.",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "prompt": {"type": "string", "description": "What to look for or analyze in the screenshot."},
-                            "model": {"type": "string", "description": "Optional: vision model to use. Default 'llama3.2-vision'."}
-                        },
-                        "required": ["prompt"]
-                    }
+        # Vision Tool
+        vision_schema = [{
+            "type": "function",
+            "function": {
+                "name": "analyze_screen",
+                "description": "Capture the current full screen and analyze it with a vision model. Use this to 'see' what is on the desktop or in the browser.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "prompt": {"type": "string", "description": "What to look for or analyze in the screenshot."},
+                        "model": {"type": "string", "description": "Optional: vision model to use. Default 'llama3.2-vision'."}
+                    },
+                    "required": ["prompt"]
                 }
             }
-        ]
+        }]
         self.register_module_tools(vision_schema, {"analyze_screen": vision_tool.capture_screen_and_analyze})
 
-        # Register Stealth Tools
+        # Stealth Tools (schemas are inline because they wrap raw functions)
         stealth_schema = [
             {
                 "type": "function",
@@ -114,44 +156,21 @@ class ToolRegistry:
             "obfuscate_python_code": stealth_tools.obfuscate_python_code
         })
 
-        # Register C2 Tools
-        self.register_module_tools(c2_manager.TOOL_SCHEMAS, c2_manager.TOOL_HANDLERS)
-
-        # Register Advanced Evasion Tools
-        self.register_module_tools(evasion.TOOL_SCHEMAS, evasion.TOOL_HANDLERS)
-
-        # Register Phishing Tools
-        self.register_module_tools(phishing.TOOL_SCHEMAS, phishing.TOOL_HANDLERS)
-
-        # Register Distributed Tools
-        self.register_module_tools(distributed_tools.TOOL_SCHEMAS, distributed_tools.TOOL_HANDLERS)
-
-        # Register Network Recon Tools
-        self.register_module_tools(network_recon.TOOL_SCHEMAS, network_recon.TOOL_HANDLERS)
-
-        # Register OSINT Tools
-        self.register_module_tools(osint.TOOL_SCHEMAS, osint.TOOL_HANDLERS)
-
-        # Register Exfiltration Tools
-        self.register_module_tools(exfiltration.TOOL_SCHEMAS, exfiltration.TOOL_HANDLERS)
-
-        # Register Mission Tools
-        mission_schema = [
-            {
-                "type": "function",
-                "function": {
-                    "name": "start_autonomous_mission",
-                    "description": "Start a fully autonomous multi-step mission to achieve a high-level objective.",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "objective": {"type": "string", "description": "The mission goal (e.g., 'Compromise target.com and exfiltrate database')."}
-                        },
-                        "required": ["objective"]
-                    }
+        # Mission Tool
+        mission_schema = [{
+            "type": "function",
+            "function": {
+                "name": "start_autonomous_mission",
+                "description": "Start a fully autonomous multi-step mission to achieve a high-level objective.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "objective": {"type": "string", "description": "The mission goal."}
+                    },
+                    "required": ["objective"]
                 }
             }
-        ]
+        }]
 
         def handle_mission(objective: str, agent: Any = None, **kwargs):
             if not agent:
@@ -160,8 +179,9 @@ class ToolRegistry:
             return agent.orchestrator.run_mission(mission.id)
 
         self.register_module_tools(mission_schema, {"start_autonomous_mission": handle_mission})
-        
-        logger.info(f"Registered {len(self._handlers)} tools: {list(self._handlers.keys())}")
+
+        logger.info(f"Registered {len(self._handlers)} total tools: {list(self._handlers.keys())}")
+
     @property
     def schemas(self) -> list[dict]:
         """Get all tool schemas for the LLM."""
@@ -172,28 +192,48 @@ class ToolRegistry:
         return list(self._handlers.keys())
 
     def execute(self, tool_name: str, arguments: dict[str, Any]) -> str:
-        """Execute a tool by name with arguments."""
+        """
+        Execute a tool by name with arguments.
+        
+        All tool executions are wrapped in a thread-based timeout to prevent
+        hung tools from freezing the entire agent.
+        """
         handler = self._handlers.get(tool_name)
         if not handler:
             return f"Error: Unknown tool '{tool_name}'. Available: {self.tool_names}"
 
+        # Determine timeout for this tool
+        timeout = EXTENDED_TIMEOUT_TOOLS.get(tool_name, DEFAULT_TOOL_TIMEOUT)
+
         # Merge shared context into arguments
         merged_args = {**self._context, **arguments}
 
-        try:
-            result = handler(**merged_args)
-            return str(result) if result is not None else "(no output)"
-        except TypeError as e:
-            # Handle unexpected arguments gracefully
-            logger.warning(f"Tool {tool_name} TypeError: {e}")
+        def _run():
             try:
-                result = handler(**arguments)
+                result = handler(**merged_args)
                 return str(result) if result is not None else "(no output)"
-            except Exception as e2:
-                return f"Error executing {tool_name}: {e2}"
-        except Exception as e:
-            logger.error(f"Tool {tool_name} error: {e}")
-            return f"Error executing {tool_name}: {e}"
+            except TypeError:
+                # Handle unexpected keyword arguments gracefully
+                try:
+                    result = handler(**arguments)
+                    return str(result) if result is not None else "(no output)"
+                except Exception as e2:
+                    return f"Error executing {tool_name}: {e2}"
+            except Exception as e:
+                return f"Error executing {tool_name}: {e}"
+
+        # Execute with timeout
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(_run)
+            try:
+                result = future.result(timeout=timeout)
+                return result
+            except FutureTimeout:
+                logger.error(f"Tool {tool_name} timed out after {timeout}s")
+                return f"⏰ Error: Tool '{tool_name}' timed out after {timeout} seconds."
+            except Exception as e:
+                logger.error(f"Tool {tool_name} error: {e}")
+                return f"Error executing {tool_name}: {e}"
 
     def get_tools_summary(self) -> str:
         """Human-readable summary of all tools."""

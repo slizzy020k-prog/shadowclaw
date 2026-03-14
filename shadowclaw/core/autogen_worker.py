@@ -1,4 +1,7 @@
-"""AutoGen Worker — handles delegation to a multi-agent swarm for complex tasks."""
+"""AutoGen Worker — handles delegation to a multi-agent swarm for complex tasks.
+
+Uses the same OpenRouter free models as the main agent, with Ollama as fallback.
+"""
 
 import logging
 import os
@@ -9,21 +12,53 @@ from shadowclaw.config import Config
 
 logger = logging.getLogger("shadowclaw.autogen")
 
+
 class AutoGenSwarm:
     def __init__(self, config: Config):
         self.config = config
-        
-        # Configure the LLM for AutoGen using Ollama Local 
+
+        # Build a config_list that mirrors the main agent's model cycling:
+        #   1. All free OpenRouter models (primary + fallbacks)
+        #   2. Local Ollama models as final fallback
+        config_list = []
+
+        # --- OpenRouter models (same free models the agent uses) ---
+        api_key = config.openrouter_api_key
+        if api_key and not api_key.startswith("sk-or-v1-your"):
+            for model_name in config.all_models:
+                config_list.append({
+                    "model": model_name,
+                    "base_url": "https://openrouter.ai/api/v1",
+                    "api_key": api_key,
+                })
+
+        # --- Ollama local models as fallback ---
+        ollama_models = [config.ollama_general_model]
+        if config.ollama_redteam_model != config.ollama_general_model:
+            ollama_models.append(config.ollama_redteam_model)
+
+        for model_name in ollama_models:
+            config_list.append({
+                "model": model_name,
+                "base_url": f"{config.ollama_base_url}/v1",
+                "api_key": "ollama",
+            })
+
+        if not config_list:
+            logger.warning("No LLM models configured for AutoGen swarm — using Ollama general only.")
+            config_list = [{
+                "model": config.ollama_general_model,
+                "base_url": f"{config.ollama_base_url}/v1",
+                "api_key": "ollama",
+            }]
+
         self.llm_config = {
-            "config_list": [
-                {
-                    "model": self.config.ollama_general_model,
-                    "base_url": f"{self.config.ollama_base_url}/v1",
-                    "api_key": "ollama",
-                }
-            ],
-            "temperature": 0.4, # Lower temperature for better reliability in swarms
+            "config_list": config_list,
+            "temperature": 0.4,
         }
+
+        logger.info(f"AutoGen Swarm initialized with {len(config_list)} model(s): "
+                     f"{[c['model'] for c in config_list]}")
 
         # 1. Recon Specialist
         self.recon_agent = AssistantAgent(
@@ -56,7 +91,7 @@ Coordinate with the Exploit specialist to deliver payloads via phishing."""
         # 4. The Executor (UserProxy)
         work_dir = os.path.expanduser("~/shadowclaw_workspace")
         os.makedirs(work_dir, exist_ok=True)
-        
+
         self.user_proxy = UserProxyAgent(
             name="ShadowClaw_Executor",
             human_input_mode="NEVER",
@@ -72,7 +107,7 @@ Coordinate with the Exploit specialist to deliver payloads via phishing."""
     def run_task(self, objective: str) -> str:
         """Run an autonomous task using the internal specialized swarm."""
         logger.info(f"Delegating objective to specialized AutoGen Swarm: {objective}")
-        
+
         # Setup GroupChat
         groupchat = GroupChat(
             agents=[self.user_proxy, self.recon_agent, self.exploit_agent, self.phish_agent],
