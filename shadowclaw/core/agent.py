@@ -48,6 +48,9 @@ class Agent:
         self.messages: list[dict[str, Any]] = []
         self.autonomous_pilot = False  # If True, suppresses all UI and runs at max speed
 
+        # ── Ensure Workspace Directories ──
+        Path("workspace/generated_payloads").mkdir(parents=True, exist_ok=True)
+
         # Track specialist activity (last used timestamp)
         self.specialist_activity = {
             "recon": 0.0,

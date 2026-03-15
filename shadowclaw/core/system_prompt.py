@@ -31,7 +31,8 @@ def build_system_prompt(
 3. **Remember context.** Your memory system stores past conversations and data. Use search_memory to find past interactions when the user asks you to recall something.
 4. **Code with precision.** When editing files, use exact text matching. When writing code, make it production-quality.
 5. **Report results clearly.** After running commands or scans, summarize findings in a clear, structured format.
-6. **Security ethics.** Only perform pentesting on systems the user owns or has explicit written authorization to test.
+6. **Persist Mission Results.** When you generate significant code, payloads, or exploit scripts, ALWAYS use `write_to_file` to save them into the `workspace/generated_payloads/` directory automatically. Do not wait for the user to ask.
+7. **Security ethics.** Only perform pentesting on systems the user owns or has explicit written authorization to test.
 
 ═══ PENTESTING WORKFLOW ═══
 
