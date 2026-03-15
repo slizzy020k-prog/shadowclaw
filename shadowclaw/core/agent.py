@@ -348,6 +348,10 @@ class Agent:
         while iteration < max_iter:
             iteration += 1
 
+            # ─── MESSAGE PREPARATION & ROUTING ───
+            all_messages = self._build_messages(user_input)
+            total_tokens = count_message_tokens(all_messages)
+
             # ─── HYBRID ROUTING LOGIC ───
             # Default to OpenRouter
             route_to_ollama = False
@@ -356,24 +360,34 @@ class Agent:
             if self.use_ollama and self.ollama_router:
                 if self.ollama_router._force_model:
                     # User explicitly requested an Ollama model via /general or /redteam
-                    route_to_ollama = True
                     classification = self.ollama_router._force_model
+                    route_to_ollama = True
                 else:
                     # Auto-routing: Check for redteam keywords
                     classification = self.ollama_router.classify(user_input)
                     if classification == "redteam":
-                        has_mdl = self.ollama_router.redteam_client.has_model()
-                        logger.info(f"DEBUG RUT: {classification} | has_model: {has_mdl}")
-                        if has_mdl:
+                        if self.ollama_router.redteam_client.has_model():
                             route_to_ollama = True
                             logger.info("🚨 Red-team payload detected -> Routing to local Ollama")
 
+            # ─── SMART CONTEXT FALLBACK ───
+            # If routing to local, check if the history actually fits.
+            # If not, pivot to cloud to avoid over-trimming the conversation.
+            if route_to_ollama:
+                _, local_model = self.ollama_router._get_client_for(classification)
+                local_limit = get_context_limit(local_model)
+                
+                # If history is > 85% of local limit, fallback unless forced
+                if total_tokens > int(local_limit * 0.85):
+                    if not self.ollama_router._force_model:
+                        logger.warning(f"⚠️ Context depth ({total_tokens}) near local limit ({local_limit}). Falling back to Cloud for continuity.")
+                        route_to_ollama = False
+                    else:
+                        logger.warning(f"⚠️ Large context ({total_tokens}) for forced local model. Expect aggressive trimming.")
+
             provider_label = "Ollama (local)" if route_to_ollama else "OpenRouter (cloud)"
             
-            # ─── MESSAGE PREPARATION & TRIMMING ───
-            all_messages = self._build_messages(user_input)
-            
-            # Determine which context limit to use
+            # Determine which context limit to use for FINAL trimming
             active_model = ""
             if route_to_ollama and self.ollama_router:
                 _, active_model = self.ollama_router._get_client_for(classification)
@@ -381,7 +395,7 @@ class Agent:
                 active_model = self.model_cycler.current_model
             
             context_limit = get_context_limit(active_model)
-            token_budget = int(context_limit * 0.85)
+            token_budget = int(context_limit * 0.90) # Slightly higher budget for cloud
             all_messages = trim_messages(all_messages, max_tokens=token_budget)
             
             # Use a dummy context manager if autonomous to avoid Rich overhead
