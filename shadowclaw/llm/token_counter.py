@@ -15,6 +15,8 @@ MODEL_CONTEXT_LIMITS = {
     "qwen/qwen3-coder:free": 32768,
     "nvidia/nemotron-nano-9b-v2:free": 8192,
     "deepseek/deepseek-chat-v3-0324:free": 32768,
+    "nu11secur1ty": 8192,  # Typical local model limit
+    "qwen3.5-uncensored": 32768,
 }
 
 

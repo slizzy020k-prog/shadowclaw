@@ -340,12 +340,7 @@ class Agent:
         self.sqlite.save_message(self.session_id, "user", user_input)
         self.sqlite.update_session(self.session_id)
 
-        # Build messages and enforce token budget
-        all_messages = self._build_messages(user_input)
-        model_name = self.model_cycler.current_model
-        context_limit = get_context_limit(model_name)
-        token_budget = int(context_limit * 0.85)  # Leave 15% headroom for response
-        all_messages = trim_messages(all_messages, max_tokens=token_budget)
+        # ─── ITERATION LOOP ───
         iteration = 0
         max_iter = self.config.max_iterations
 
@@ -373,6 +368,20 @@ class Agent:
                             logger.info("🚨 Red-team payload detected -> Routing to local Ollama")
 
             provider_label = "Ollama (local)" if route_to_ollama else "OpenRouter (cloud)"
+            
+            # ─── MESSAGE PREPARATION & TRIMMING ───
+            all_messages = self._build_messages(user_input)
+            
+            # Determine which context limit to use
+            active_model = ""
+            if route_to_ollama and self.ollama_router:
+                _, active_model = self.ollama_router._get_client_for(classification)
+            else:
+                active_model = self.model_cycler.current_model
+            
+            context_limit = get_context_limit(active_model)
+            token_budget = int(context_limit * 0.85)
+            all_messages = trim_messages(all_messages, max_tokens=token_budget)
             
             # Use a dummy context manager if autonomous to avoid Rich overhead
             from contextlib import nullcontext
@@ -410,6 +419,11 @@ class Agent:
                         # Auto-fallback to OpenRouter if Ollama crashes
                         logger.warning(f"Ollama failed ({e}), falling back to OpenRouter...")
                         try:
+                            # Re-trim for cloud model
+                            cloud_model = self.model_cycler.current_model
+                            cloud_limit = get_context_limit(cloud_model)
+                            all_messages = trim_messages(all_messages, max_tokens=int(cloud_limit * 0.85))
+                            
                             response = self.model_cycler.chat(
                                 messages=all_messages,
                                 tools=self.tools.schemas if self.tools.schemas else None,
@@ -429,6 +443,30 @@ class Agent:
             model_used = response.get("model_used", response.get("model", "unknown"))
             content = response.get("content")
             tool_calls = parse_tool_calls(response)
+
+            # FALLBACK: If local Ollama returned empty content AND no tool calls, it likely hit a context/model limit silently.
+            # Retry with OpenRouter.
+            if not content and not tool_calls and route_to_ollama:
+                logger.warning(f"⚠️  Local model {model_used} returned empty response. Retrying with cloud fallback...")
+                try:
+                    # Re-trim for cloud model
+                    cloud_model = self.model_cycler.current_model
+                    cloud_limit = get_context_limit(cloud_model)
+                    all_messages = trim_messages(all_messages, max_tokens=int(cloud_limit * 0.85))
+                    
+                    response = self.model_cycler.chat(
+                        messages=all_messages,
+                        tools=self.tools.schemas if self.tools.schemas else None,
+                        temperature=self.config.llm.get("temperature", 0.7),
+                        max_tokens=self.config.llm.get("max_tokens", 16384),
+                        stream=False,
+                    )
+                    model_used = response.get("model_used", response.get("model", "unknown"))
+                    content = response.get("content")
+                    tool_calls = parse_tool_calls(response)
+                except Exception as e:
+                    logger.error(f"Cloud fallback failed: {e}")
+                    # Continue; will return (empty response)
 
             # If no tool calls, we're done
             if not tool_calls:
