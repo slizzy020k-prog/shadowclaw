@@ -15,7 +15,7 @@ ollama:
   base_url: "http://localhost:11434"
   # Performance Tuning
   options:
-    num_ctx: 4096
+    num_ctx: 2048
     num_thread: 6
     num_predict: 512
     keep_alive: "-1"              # Keep models infinitely loaded in memory
@@ -23,6 +23,8 @@ ollama:
   general_model: "jaahas/qwen3.5-uncensored:4b"
   # Specialist model for red team / exploit / offensive security
   redteam_model: "f0rc3ps/nu11secur1tyAIRedTeam"
+  # Dedicated lightweight vision model for iGPU performance
+  vision_model: "moondream"
   # Keywords that trigger routing to the red-team model
   redteam_keywords:
     - "keylogger"

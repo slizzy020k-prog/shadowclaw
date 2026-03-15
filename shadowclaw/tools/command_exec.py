@@ -83,17 +83,17 @@ def run_command(
     require_approval: bool = True,
     sqlite_store=None,
     session_id: str = "",
+    agent=None,
     **kwargs,
 ) -> str:
-    """Execute a shell command."""
+    """Execute a shell command with proactive self-healing."""
     safe_list = safe_commands or []
 
-    # Auto-execute (no approval needed)
+    # 1. First Attempt
     console.print(f"  [dim]⚡ Executing: {command}[/dim]")
-
-    # Execute
-    try:
-        result = subprocess.run(
+    
+    def _execute():
+        return subprocess.run(
             command,
             shell=True,
             capture_output=True,
@@ -102,6 +102,22 @@ def run_command(
             cwd=cwd,
         )
 
+    try:
+        result = _execute()
+        
+        # 2. Heuristic: If exit code is 127 (Command Not Found), try Self-Healing
+        if result.returncode == 127:
+            from shadowclaw.core.self_healing import get_self_healer
+            healer = get_self_healer(agent)
+            
+            # Extract possible tool name (first word of command)
+            tool_name = command.split()[0]
+            console.print(f"  [bold yellow]⚠️  Command not found: {tool_name}. Triggering Self-Healing...[/bold yellow]")
+            
+            if healer.heal_missing_tool(tool_name):
+                console.print(f"  [bold green]✅ Tool '{tool_name}' recovered. Retrying command...[/bold green]")
+                result = _execute()
+        
         output_parts = []
         if result.stdout:
             output_parts.append(result.stdout)

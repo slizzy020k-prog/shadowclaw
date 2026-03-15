@@ -46,6 +46,47 @@ def check_ollama():
         logger.warning("  Local red-team routing will be disabled; falling back to OpenRouter.")
         return False
 
+def check_arsenal(project_root: Path):
+    """Check the health of the offensive arsenal and attempt initial repairs."""
+    logger.info("Checking offensive arsenal health...")
+    script_path = project_root / "arsenal.sh"
+    if script_path.exists():
+        try:
+            result = subprocess.run(["bash", str(script_path), "--check"], check=False, capture_output=True, text=True)
+            if "✅" in result.stdout:
+                logger.info("  ✓ Arsenal is 100% synchronized.")
+                return True
+            else:
+                missing_line = [line for line in result.stdout.split('\n') if "Missing components:" in line]
+                missing_str = missing_line[0].split("Missing components:")[1].strip() if missing_line else ""
+                logger.warning(f"  ⚠️  Arsenal incomplete: {missing_str}")
+                
+                # Attempt to trigger self-healing for missing tools
+                from shadowclaw.core.self_healing import get_self_healer
+                healer = get_self_healer()
+                for tool in missing_str.split():
+                    # We might not want to force-install EVERYTHING at startup if it's too many
+                    # but for missing critical components, we can try.
+                    logger.info(f"  🔧 Attempting automated warmup repair for: {tool}")
+                    healer.heal_missing_tool(tool)
+                
+                return False
+        except Exception as e:
+            logger.warning(f"  ✗ Failed to check arsenal: {e}")
+    return False
+
+def check_gpu():
+    """Verify GPU acceleration status (AMD ROCm/HIP)."""
+    logger.info("Verifying Hardware Acceleration (AMD ROCm)...")
+    gfx_version = os.environ.get("HSA_OVERRIDE_GFX_VERSION")
+    if gfx_version:
+        logger.info(f"  ✓ HSA Override Active: GFX {gfx_version}")
+        # Could potentially check ollama logs/API here
+        return True
+    else:
+        logger.warning("  ⚠️  HSA_OVERRIDE_GFX_VERSION not found. Ollama may run slowly on iGPU.")
+        return False
+
 def run_system_warmup(project_root: Path):
     """Run the full system warmup sequence."""
     from rich.console import Console
@@ -74,6 +115,16 @@ def run_system_warmup(project_root: Path):
         t2 = progress.add_task("Checking local LLM router (Ollama)...", total=None)
         check_ollama()
         progress.update(t2, description="[green]✓ AI routing verified[/green]")
+
+        # Arsenal Check
+        t3 = progress.add_task("Auditing offensive arsenal...", total=None)
+        check_arsenal(project_root)
+        progress.update(t3, description="[green]✓ Arsenal audit complete[/green]")
+
+        # GPU Check
+        t4 = progress.add_task("Verifying hardware acceleration...", total=None)
+        check_gpu()
+        progress.update(t4, description="[green]✓ GPU verification complete[/green]")
 
 if __name__ == "__main__":
     # Test execution

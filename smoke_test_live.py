@@ -40,7 +40,8 @@ def run_smoke_test():
     # 3. Test Tool Registry
     logger.info("Checking Tool Registry...")
     registry = ToolRegistry()
-    registry.register_all_defaults()
+    registry.auto_discover()
+    registry.register_special_tools()
     tools = registry.tool_names
     logger.info(f"✅ Registry: {len(tools)} tools registered.")
     if "delegate_to_autogen" in tools and "scrub_evidence" in tools:

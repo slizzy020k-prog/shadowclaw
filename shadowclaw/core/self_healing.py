@@ -36,16 +36,17 @@ class SelfHealer:
         return False
 
     def _heal_linux(self, tool_name: str) -> bool:
-        """Linux-specific repair using arsenal.sh or pacman."""
+        """Linux-specific repair using arsenal.sh surgical installation."""
         script_path = self.project_root / "arsenal.sh"
         if script_path.exists():
             try:
-                # arsenal.sh handles its own list, but we can try to run it non-interactively
-                subprocess.run(["bash", str(script_path), "--yes"], check=True, capture_output=True)
-                self.log_event(f"Successfully ran arsenal.sh for tool recovery.")
+                # Use surgical repair: pass the tool name and --yes
+                self.log_event(f"Executing surgical repair: ./arsenal.sh --yes {tool_name}")
+                subprocess.run(["bash", str(script_path), "--yes", tool_name], check=True, capture_output=True)
+                self.log_event(f"Successfully repaired tool: {tool_name}")
                 return True
             except Exception as e:
-                self.log_event(f"Failed to run arsenal.sh: {e}", "ERROR")
+                self.log_event(f"Failed to surgically repair '{tool_name}': {e}", "ERROR")
         return False
 
     def _heal_windows(self, tool_name: str) -> bool:

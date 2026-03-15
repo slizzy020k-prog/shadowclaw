@@ -17,7 +17,7 @@ fi
 TOOLS=(
     "aircrack-ng"
     "amass"
-    "owasp-zap"
+    "zaproxy"
     "nuclei"
     "gobuster"
     "httpx"
@@ -33,22 +33,53 @@ TOOLS=(
     "ffuf"
 )
 
-# Check for non-interactive flag
+# Check for flags
 AUTO_YES=false
-if [[ "$1" == "-y" || "$1" == "--yes" ]]; then
-    AUTO_YES=true
+CHECK_ONLY=false
+TARGET_TOOLS=()
+
+for arg in "$@"; do
+    case $arg in
+        -y|--yes)
+            AUTO_YES=true
+            ;;
+        --check)
+            CHECK_ONLY=true
+            ;;
+        *)
+            TARGET_TOOLS+=("$arg")
+            ;;
+    esac
+done
+
+# Use specific tools if provided, otherwise use the full arsenal
+IF_TOOLS_PROVIDED=false
+if [ ${#TARGET_TOOLS[@]} -gt 0 ]; then
+    ACTIVE_TOOLS=("${TARGET_TOOLS[@]}")
+    IF_TOOLS_PROVIDED=true
+else
+    ACTIVE_TOOLS=("${TOOLS[@]}")
 fi
 
 echo "🛰️  Checking for missing tools..."
 MISSING_TOOLS=()
-for tool in "${TOOLS[@]}"; do
+for tool in "${ACTIVE_TOOLS[@]}"; do
     if ! command -v "$tool" &> /dev/null && ! pacman -Qs "$tool" &> /dev/null; then
         MISSING_TOOLS+=("$tool")
     fi
 done
 
 if [ ${#MISSING_TOOLS[@]} -eq 0 ]; then
-    echo "✅ Your arsenal is 100% complete. ShadowClaw is fully armed."
+    if [ "$IF_TOOLS_PROVIDED" = true ]; then
+        echo "✅ Tool(s) already present: ${ACTIVE_TOOLS[*]}"
+    else
+        echo "✅ Your arsenal is 100% complete. ShadowClaw is fully armed."
+    fi
+    exit 0
+fi
+
+if [ "$CHECK_ONLY" = true ]; then
+    echo "📦 Missing components: ${MISSING_TOOLS[*]}"
     exit 0
 fi
 
