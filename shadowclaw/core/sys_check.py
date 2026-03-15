@@ -46,8 +46,8 @@ def check_ollama():
         logger.warning("  Local red-team routing will be disabled; falling back to OpenRouter.")
         return False
 
-def check_arsenal(project_root: Path):
-    """Check the health of the offensive arsenal and attempt initial repairs."""
+def check_arsenal(project_root: Path, auto_fix: bool = False):
+    """Check the health of the offensive arsenal and optionally attempt repairs."""
     logger.info("Checking offensive arsenal health...")
     script_path = project_root / "arsenal.sh"
     if script_path.exists():
@@ -61,14 +61,15 @@ def check_arsenal(project_root: Path):
                 missing_str = missing_line[0].split("Missing components:")[1].strip() if missing_line else ""
                 logger.warning(f"  ⚠️  Arsenal incomplete: {missing_str}")
                 
-                # Attempt to trigger self-healing for missing tools
-                from shadowclaw.core.self_healing import get_self_healer
-                healer = get_self_healer()
-                for tool in missing_str.split():
-                    # We might not want to force-install EVERYTHING at startup if it's too many
-                    # but for missing critical components, we can try.
-                    logger.info(f"  🔧 Attempting automated warmup repair for: {tool}")
-                    healer.heal_missing_tool(tool)
+                if auto_fix:
+                    # Attempt to trigger self-healing for missing tools
+                    from shadowclaw.core.self_healing import get_self_healer
+                    healer = get_self_healer()
+                    for tool in missing_str.split():
+                        logger.info(f"  🔧 Attempting automated warmup repair for: {tool}")
+                        healer.heal_missing_tool(tool)
+                else:
+                    logger.info("  💡 Run with repair=True to automate installations.")
                 
                 return False
         except Exception as e:
@@ -87,7 +88,7 @@ def check_gpu():
         logger.warning("  ⚠️  HSA_OVERRIDE_GFX_VERSION not found. Ollama may run slowly on iGPU.")
         return False
 
-def run_system_warmup(project_root: Path):
+def run_system_warmup(project_root: Path, auto_fix: bool = False):
     """Run the full system warmup sequence."""
     from rich.console import Console
     from rich.panel import Panel
@@ -118,7 +119,7 @@ def run_system_warmup(project_root: Path):
 
         # Arsenal Check
         t3 = progress.add_task("Auditing offensive arsenal...", total=None)
-        check_arsenal(project_root)
+        check_arsenal(project_root, auto_fix=auto_fix)
         progress.update(t3, description="[green]✓ Arsenal audit complete[/green]")
 
         # GPU Check
@@ -128,6 +129,10 @@ def run_system_warmup(project_root: Path):
 
 if __name__ == "__main__":
     # Test execution
+    import sys
     logging.basicConfig(level=logging.INFO)
     root = Path(__file__).parent.parent.parent
-    run_system_warmup(root)
+    
+    # Check for --repair flag in CLI usage
+    repair = "--repair" in sys.argv
+    run_system_warmup(root, auto_fix=repair)
