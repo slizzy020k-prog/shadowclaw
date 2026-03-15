@@ -58,6 +58,13 @@ Write-Host "[*] Installing Python dependencies..." -ForegroundColor Yellow
 $PipExec = ".\venv\Scripts\pip.exe"
 
 & $PipExec install --upgrade pip -q
+
+# Handle Python 3.14+ lxml build issues
+if ($PythonVersion -match "3\.14") {
+    Write-Host "  [!] Python 3.14 detected: forcing binary lxml>=6.0.2 to avoid build failure" -ForegroundColor Cyan
+    & $PipExec install lxml>=6.0.2 --only-binary lxml -q
+}
+
 & $PipExec install -e ".[dev]" -q
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[!] Failed to install dependencies from pyproject.toml." -ForegroundColor Red
