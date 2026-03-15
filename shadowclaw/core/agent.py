@@ -140,6 +140,7 @@ class Agent:
             session_id=self.session_id,
             config=self.config,
             agent=self,
+            ollama_router=self.ollama_router,
         )
 
         # ── Sync MCP Tools ──
