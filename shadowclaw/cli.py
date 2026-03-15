@@ -123,15 +123,35 @@ def run_cli():
 
     # Display status
     status_table = Table(show_header=False, box=None, padding=(0, 2))
-    status_table.add_row("[dim]Session[/]", f"[cyan]{agent.session_id}[/]")
-    status_table.add_row("[dim]Provider[/]", f"[green]{agent.active_provider}[/]")
-    status_table.add_row("[dim]Qdrant[/]", f"[{'green' if agent.qdrant.is_connected else 'yellow'}]{'connected' if agent.qdrant.is_connected else 'offline (SQLite only)'}[/]")
-    status_table.add_row("[dim]Tools[/]", f"[cyan]{len(agent.tools.tool_names)}[/]")
-    console.print(status_table)
+    status_table.add_row("[technical]Session[/]", f"[cyan]{agent.session_id}[/]")
+    status_table.add_row("[technical]Provider[/]", f"[hacker]{agent.active_provider}[/]")
+    status_table.add_row("[technical]Qdrant[/]", f"[{'hacker' if agent.qdrant.is_connected else 'warning'}]{'connected' if agent.qdrant.is_connected else 'offline (SQLite only)'}[/]")
+    status_table.add_row("[technical]Tools[/]", f"[cyan]{len(agent.tools.tool_names)}[/]")
+    
+    from rich.box import HEAVY
+    console.print(Panel(
+        status_table, 
+        title="[technical]STATUS_READY[/]", 
+        border_style="bright_blue",
+        box=HEAVY
+    ))
     console.print()
-    console.print("  [dim]Type /help for commands, or start chatting.[/dim]\n")
+    console.print("  [dim]Type [hacker]/help[/hacker] for commands, or start chatting.[/dim]\n")
 
     # Prompt session with history
+    # Use shlex style prompt
+    prompt_str = [
+        ("class:technical", "🔱 "),
+        ("class:hacker", "ShadowClaw"),
+        ("", " > ")
+    ]
+    style = Theme({
+        "technical": "bold bright_magenta",
+        "hacker": "bold bright_green",
+    })
+    # Since prompt_toolkit uses its own style system, we'll keep it simple for now
+    # and just use the formatted string if possible, or plain text.
+    
     history_file = config.data_dir / "prompt_history.txt"
     history_file.parent.mkdir(parents=True, exist_ok=True)
     prompt_session = PromptSession(history=FileHistory(str(history_file)))
@@ -143,7 +163,7 @@ def run_cli():
             # To add an interactive selector, we can intercept an empty input or a specific key, 
             # but simpler: let's add a special command "/menu" that triggers a rich choice menu.
             user_input = prompt_session.prompt(
-                "\n🔱 ShadowClaw > ",
+                "🔱 ShadowClaw > ",
             ).strip()
         except (EOFError, KeyboardInterrupt):
             console.print("\n[dim]Goodbye.[/dim]")
@@ -188,9 +208,9 @@ def run_cli():
             try:
                 console.print(Panel(
                     Markdown(response),
-                    title=f"[bold cyan]ShadowClaw[/] [dim]({agent.active_provider})[/dim]",
-                    border_style="cyan",
-                    expand=True,
+                    title=f"[hacker]SHADOWCLAW_RESPONSE[/] [dim]({agent.active_provider})[/dim]",
+                    border_style="bright_magenta",
+                    box=None, # Clean look for long text
                     padding=(1, 2),
                 ))
             except Exception:
@@ -225,7 +245,7 @@ def _handle_command(cmd: str, agent: Agent, config: Config):
         console.print("\n".join(lines))
 
     elif cmd == "/tools":
-        console.print(agent.tools.get_tools_summary())
+        _display_tools_table(agent)
 
     elif cmd == "/mcp":
         servers = agent.mcp_manager.get_available_servers()
@@ -300,3 +320,61 @@ def _handle_command(cmd: str, agent: Agent, config: Config):
 
     else:
         console.print(f"[warning]Unknown command: {cmd}. Type /help for available commands.[/warning]")
+
+
+def _display_tools_table(agent: Agent):
+    """Categorize and display tools in a pretty table."""
+    from rich.box import DOUBLE_EDGE
+    
+    table = Table(
+        title="[hacker]TOOL_REGISTRY_COLLECTION[/]",
+        subtitle=f"[technical]{len(agent.tools.tool_names)} total tools available[/]",
+        border_style="bright_blue",
+        box=DOUBLE_EDGE,
+        header_style="bold bright_white"
+    )
+    
+    table.add_column("Category", style="technical", no_wrap=True)
+    table.add_column("Tool Name", style="hacker", no_wrap=True)
+    table.add_column("Description", style="italic")
+
+    # Heuristic categorization based on tool prefixes or names
+    categories = {
+        "File Ops": ["read_file", "write_file", "edit_file", "list_directory", "find_files", "search_files", "secure_loot_packager", "dead_drop_sync"],
+        "Recon/OSINT": ["port_scan", "enumerate_services", "metadata_analyzer", "hackertarget_search", "crtsh_search", "run_masscan", "run_zmap", "run_whatweb"],
+        "C2/Exploit": ["manage_listener", "generate_beacon", "generate_phish_page", "send_phish_campaign", "delegate_remote_task", "check_node_status"],
+        "Stealth": ["hide_process", "mask_environment", "scrub_evidence", "obfuscate_python_code"],
+        "Core/AI": ["run_command", "ingest_dataset", "search_memory", "recall_session", "scrape_url", "search_scraped_data", "delegate_to_autogen", "analyze_screen", "start_autonomous_mission"],
+        "MCP": ["mcp_list_tools", "mcp_call_tool"],
+    }
+
+    # Reverse lookup mirror
+    tool_to_cat = {}
+    for cat, tools in categories.items():
+        for t in tools:
+            tool_to_cat[t] = cat
+
+    # Get tools from agent
+    all_tools = []
+    for schema in agent.tools.schemas:
+        func = schema.get("function", {})
+        name = func.get("name", "unknown")
+        desc = func.get("description", "No description")
+        cat = tool_to_cat.get(name, "Other")
+        all_tools.append((cat, name, desc))
+
+    # Sort by category then name
+    all_tools.sort(key=lambda x: (x[0], x[1]))
+
+    last_cat = None
+    for cat, name, desc in all_tools:
+        # Avoid repeating category name for visual cleanliness
+        display_cat = cat if cat != last_cat else ""
+        table.add_row(display_cat, name, desc)
+        last_cat = cat
+
+    console.print(table)
+
+
+if __name__ == "__main__":
+    run_cli()

@@ -13,7 +13,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "metadata_analyzer",
-            "description": "Analyze a file for metadata (EXIF, author, software, etc.). Uses exiftool if available.",
+            "description": "Analyze file for metadata (EXIF, author, software, etc) using exiftool.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -30,7 +30,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "hackertarget_search",
-            "description": "Search HackerTarget for information about an IP or host (open source mapping).",
+            "description": "Search HackerTarget for IP/host information and open source mapping.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -47,7 +47,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "crtsh_search",
-            "description": "Search crt.sh (Certificate Transparency logs) to discover subdomains for a domain API keyless.",
+            "description": "Search CT logs for subdomain discovery (API keyless).",
             "parameters": {
                 "type": "object",
                 "properties": {

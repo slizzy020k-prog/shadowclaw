@@ -13,7 +13,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "ingest_dataset",
-            "description": "Ingest a local dataset file (.txt, .json, .csv) into the vector memory database so it can be recalled later.",
+            "description": "Vectorize and ingest .txt, .json, or .csv datasets into memory.",
             "parameters": {
                 "type": "object",
                 "properties": {

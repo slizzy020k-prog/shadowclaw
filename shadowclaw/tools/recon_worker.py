@@ -12,7 +12,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "run_masscan",
-            "description": "Run masscan (high-speed port scanner) against a target scope via the recon node and pipe results to Kafka/ELK.",
+            "description": "High-speed port scanner against a target scope via the recon node.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -28,7 +28,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "run_zmap",
-            "description": "Run zmap (single-port, internet-wide scanner) against a target scope via the recon node and pipe results to Kafka/ELK.",
+            "description": "Single-port, internet-wide scanner against a target scope via recon node.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -44,7 +44,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "run_whatweb",
-            "description": "Run WhatWeb (Next generation web scanner) to identify technologies via the recon node and pipe to Kafka/ELK.",
+            "description": "Identify web technologies and frameworks on a target via the recon node.",
             "parameters": {
                 "type": "object",
                 "properties": {
