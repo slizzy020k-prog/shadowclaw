@@ -84,6 +84,9 @@ Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host "    Installation Complete!                " -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
+Write-Host "[+] Token Counter: tiktoken enabled (Precise context management active)" -ForegroundColor Green
+Write-Host "[+] Hybrid Routing: Shared Cloud/Local specialist tools configured" -ForegroundColor Green
+Write-Host ""
 Write-Host "NOTE: To run ShadowClaw natively, you need two more background services:" -ForegroundColor Yellow
 Write-Host "  1. Ollama (for local red-team models): Download from https://ollama.com/download/windows"
 Write-Host "  2. Qdrant (for Vector Memory): Use Docker Desktop -> 'docker run -p 6333:6333 qdrant/qdrant'"
