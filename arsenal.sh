@@ -56,9 +56,13 @@ echo "📦 Missing components detected: ${MISSING_TOOLS[*]}"
 
 if [ "$AUTO_YES" = true ]; then
     echo "🚀 Auto-syncing arsenal (non-interactive)..."
-    sudo pacman -S --needed --noconfirm "${MISSING_TOOLS[@]}"
-    echo "✅ Arsenal synchronization complete."
-    exit 0
+    if sudo pacman -S --needed --noconfirm "${MISSING_TOOLS[@]}"; then
+        echo "✅ Arsenal synchronization complete."
+        exit 0
+    else
+        echo "❌ Error: Failed to sync arsenal. Please check sudo permissions."
+        exit 1
+    fi
 fi
 
 echo "⚠️  This action requires sudo privileges to sync with BlackArch repositories."
@@ -67,8 +71,11 @@ echo "   Command: sudo pacman -S --needed ${MISSING_TOOLS[*]}"
 read -p "🚀 Sync arsenal now? (y/n) " -n 1 -r
 echo
 if [[ $REPLY =~ ^[Yy]$ ]]; then
-    sudo pacman -S --needed "${MISSING_TOOLS[@]}"
-    echo "✅ Arsenal synchronization complete."
+    if sudo pacman -S --needed "${MISSING_TOOLS[@]}"; then
+        echo "✅ Arsenal synchronization complete."
+    else
+        echo "❌ Error: Arsenal sync failed."
+    fi
 else
     echo "⏭️  Sync skipped. Some HexStrike tools may fail until these are installed."
 fi
