@@ -1,25 +1,86 @@
-"""OpenRouter API client — wraps the OpenAI SDK pointed at OpenRouter."""
-
 import logging
-from typing import Any, AsyncGenerator
+import os
+from typing import Any, AsyncGenerator, Dict, Optional
 
 from openai import OpenAI, APIError, APITimeoutError, RateLimitError
 
 logger = logging.getLogger("shadowclaw.llm")
 
 
+# Provider endpoints
+NATIVE_PROVIDERS = {
+    "mistralai/": ("https://api.mistral.ai/v1", "MISTRAL_API_KEY"),
+    "google/": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+}
+
+# Special model ID mappings for native providers
+NATIVE_MODEL_MAPPINGS = {}
+
+
 class OpenRouterClient:
     """Thin wrapper for OpenRouter chat completions using OpenAI-compatible SDK."""
 
     def __init__(self, api_key: str, base_url: str = "https://openrouter.ai/api/v1"):
-        self.client = OpenAI(
-            api_key=api_key,
-            base_url=base_url,
-            default_headers={
-                "HTTP-Referer": "https://github.com/shadowclaw",
-                "X-Title": "ShadowClaw Agent",
-            },
-        )
+        self.default_api_key = api_key
+        self.default_base_url = base_url
+        self.clients: Dict[str, OpenAI] = {}  # base_url -> client
+
+    def _get_client(self, base_url: str, api_key: str) -> OpenAI:
+        if base_url not in self.clients:
+            self.clients[base_url] = OpenAI(
+                api_key=api_key,
+                base_url=base_url,
+                default_headers={
+                    "HTTP-Referer": "https://github.com/shadowclaw",
+                    "X-Title": "ShadowClaw Agent",
+                },
+                timeout=120.0,
+                max_retries=3,
+            )
+        return self.clients[base_url]
+
+    def _get_config_for_model(self, model: str) -> tuple[str, str]:
+        """Returns (base_url, api_key) for the given model."""
+        for prefix, (url, env_var) in NATIVE_PROVIDERS.items():
+            if model.startswith(prefix):
+                key = os.getenv(env_var)
+                if key:
+                    logger.debug(f"Direct routing for {model} to {url}")
+                    return url, key
+        
+        return self.default_base_url, self.default_api_key
+
+    def _translate_model_name(self, model: str, base_url: str) -> str:
+        """Translates OpenRouter model names to native provider formats."""
+        if base_url == self.default_base_url:
+            return model  # No translation for OpenRouter
+        
+        # 1. Strip :free suffix
+        translated = model
+        if translated.endswith(":free"):
+            translated = translated[:-5]
+            
+        # 2. Extract provider-agnostic name for mapping lookup
+        base_name = translated
+        if "/" in translated:
+            base_name = translated.split("/", 1)[1]
+
+        # 3. Check for special mappings based on the native provider URL
+        for provider_prefix, mapping in NATIVE_MODEL_MAPPINGS.items():
+            # Find which provider this base_url belongs to
+            target_url, _ = NATIVE_PROVIDERS.get(provider_prefix, (None, None))
+            if target_url == base_url:
+                if base_name in mapping:
+                    return mapping[base_name]
+                if translated in mapping:
+                    return mapping[translated]
+            
+        # 4. Default: Remove provider prefix (e.g., mistralai/, google/, etc.)
+        if "/" in translated:
+            # Special case for google/gemini models — they often keep the google/ prefix in some docs but not others.
+            translated = translated.split("/", 1)[1]
+            
+        return translated
 
     def chat(
         self,
@@ -32,8 +93,12 @@ class OpenRouterClient:
         stream_callback: Any | None = None,
     ) -> dict[str, Any]:
         """Send a chat completion request. Returns the full response dict."""
+        base_url, api_key = self._get_config_for_model(model)
+        client = self._get_client(base_url, api_key)
+        native_model = self._translate_model_name(model, base_url)
+
         kwargs: dict[str, Any] = {
-            "model": model,
+            "model": native_model,
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
@@ -45,18 +110,18 @@ class OpenRouterClient:
 
         try:
             if stream:
-                return self._stream_chat(kwargs, stream_callback)
+                return self._stream_chat(client, kwargs, stream_callback)
             else:
-                response = self.client.chat.completions.create(**kwargs)
+                response = client.chat.completions.create(**kwargs)
                 return self._parse_response(response)
         except (APIError, APITimeoutError, RateLimitError) as e:
-            logger.warning(f"OpenRouter API error on model {model}: {e}")
+            logger.warning(f"API error on model {model} (URL: {base_url}): {e}")
             raise
         except Exception as e:
             logger.error(f"Unexpected error calling {model}: {e}")
             raise
 
-    def _stream_chat(self, kwargs: dict[str, Any], stream_callback: Any | None = None) -> dict[str, Any]:
+    def _stream_chat(self, client: OpenAI, kwargs: dict[str, Any], stream_callback: Any | None = None) -> dict[str, Any]:
         """Stream chat and accumulate into a single response dict."""
         content_parts: list[str] = []
         tool_calls_acc: dict[int, dict] = {}
@@ -64,7 +129,7 @@ class OpenRouterClient:
         finish_reason = ""
 
         try:
-            stream = self.client.chat.completions.create(**kwargs)
+            stream = client.chat.completions.create(**kwargs)
             for chunk in stream:
                 if not getattr(chunk, 'choices', None):
                     continue
