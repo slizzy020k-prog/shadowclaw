@@ -1,0 +1,101 @@
+"""Self-Healing Engine — Autonomous recovery and proactive maintenance."""
+
+import os
+import sys
+import logging
+import subprocess
+from pathlib import Path
+from datetime import datetime
+
+logger = logging.getLogger("shadowclaw.core")
+
+class SelfHealer:
+    """Manages autonomous system repair and maintenance across platforms."""
+
+    def __init__(self, agent=None):
+        self.agent = agent
+        self.os_type = sys.platform  # 'linux' or 'win32'
+        self.project_root = Path(__file__).parent.parent.parent
+        self.log_file = self.project_root / "shadowclaw_healing.log"
+
+    def log_event(self, message: str, level: str = "INFO"):
+        """Log a healing event to a persistent file."""
+        timestamp = datetime.now().isoformat()
+        with open(self.log_file, "a") as f:
+            f.write(f"[{timestamp}] [{level}] {message}\n")
+        logger.info(f"SelfHealer: {message}")
+
+    def heal_missing_tool(self, tool_name: str) -> bool:
+        """Attempt to install a missing tool based on the current OS."""
+        self.log_event(f"Attempting to heal missing tool: {tool_name}", "WARNING")
+        
+        if self.os_type == "linux":
+            return self._heal_linux(tool_name)
+        elif self.os_type == "win32":
+            return self._heal_windows(tool_name)
+        return False
+
+    def _heal_linux(self, tool_name: str) -> bool:
+        """Linux-specific repair using arsenal.sh or pacman."""
+        script_path = self.project_root / "arsenal.sh"
+        if script_path.exists():
+            try:
+                # arsenal.sh handles its own list, but we can try to run it non-interactively
+                subprocess.run(["bash", str(script_path), "--yes"], check=True, capture_output=True)
+                self.log_event(f"Successfully ran arsenal.sh for tool recovery.")
+                return True
+            except Exception as e:
+                self.log_event(f"Failed to run arsenal.sh: {e}", "ERROR")
+        return False
+
+    def _heal_windows(self, tool_name: str) -> bool:
+        """Windows-specific repair using winget or powershell."""
+        # This is a stub for cross-platform compatibility
+        self.log_event(f"Window tool recovery requested for '{tool_name}' via winget.", "INFO")
+        try:
+            # Common tools mapping to winget IDs could be added here
+            # For now, we try to install the tool_name directly
+            subprocess.run(["winget", "install", "--id", tool_name, "--silent", "--accept-package-agreements", "--accept-source-agreements"], check=True)
+            return True
+        except Exception as e:
+            self.log_event(f"Winget recovery failed: {e}", "ERROR")
+            return False
+
+    def perform_maintenance(self):
+        """Proactive maintenance: cleanup and health checks."""
+        self.log_event("Starting proactive maintenance cycle...")
+        
+        # 1. Cleanup temp files
+        tmp_dir = Path.home() / ".shadowclaw" / "tmp"
+        if tmp_dir.exists():
+            count = 0
+            for f in tmp_dir.glob("*"):
+                try:
+                    if f.is_file():
+                        f.unlink()
+                        count += 1
+                except Exception:
+                    pass
+            self.log_event(f"Cleaned up {count} temporary files.")
+
+        # 2. Check Docker Health
+        try:
+            from shadowclaw.core.sys_check import check_docker_compose
+            check_docker_compose(self.project_root)
+            self.log_event("Docker health check completed.")
+        except Exception as e:
+            self.log_event(f"Maintenance Docker check failed: {e}", "ERROR")
+
+    def reset_mcp_environment(self, server_name: str):
+        """Reset a specific MCP server if it hangs."""
+        self.log_event(f"Resetting MCP environment for server: {server_name}", "WARNING")
+        if self.agent and hasattr(self.agent, "mcp_manager"):
+            try:
+                # Here we could implement restart logic in MCPServerManager
+                # For now, we log the intent
+                pass
+            except Exception as e:
+                 self.log_event(f"Failed to reset MCP '{server_name}': {e}", "ERROR")
+
+def get_self_healer(agent=None):
+    return SelfHealer(agent)

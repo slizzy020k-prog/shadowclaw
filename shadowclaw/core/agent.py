@@ -27,6 +27,8 @@ from shadowclaw.tools.mcp_client import MCPServerManager, set_mcp_manager
 from shadowclaw.core.tool_registry import ToolRegistry
 from shadowclaw.core.system_prompt import build_system_prompt
 from shadowclaw.core.rl_trainer import RLTracker
+from shadowclaw.core.sys_check import run_system_warmup
+from shadowclaw.core.self_healing import get_self_healer
 from shadowclaw.core.reflection_agent import ReflectionAgent
 from shadowclaw.core.intel_harvester import IntelHarvester
 from shadowclaw.core.distributed import DistributedWorker
@@ -145,11 +147,14 @@ class Agent:
 
         # ── Initialize System dependencies ──
         try:
-            from shadowclaw.core.sys_check import run_system_warmup
             project_root = Path(__file__).parent.parent.parent
             run_system_warmup(project_root)
         except Exception as e:
             logger.warning(f"System warmup skipped or failed: {e}")
+
+        # ── Initialize Self-Healing Engine ──
+        self.healer = get_self_healer(self)
+        self.healer.log_event("Agent session started. Self-healing active.")
 
         # ── Build MCP info ──
         self._mcp_info = self._build_mcp_info()
@@ -469,19 +474,30 @@ class Agent:
                 # Execute tool
                 result = self.tools.execute(tool_name, tool_args)
 
+                # Proactive self-correction if tool errored and we are autonomous
+                if self.autonomous_pilot and ("Error" in result or "not found" in result.lower()):
+                    logger.warning(f"Tool {tool_name} failed. Attempting autonomous self-healing...")
+                    
+                    # 🏥 Attempt self-healing
+                    if "not found" in result.lower():
+                        healed = self.healer.heal_missing_tool(tool_name)
+                        if healed:
+                            logger.info(f"Self-healer repaired environment for {tool_name}. Re-executing...")
+                            # Optimized retry: re-execute immediately one time
+                            result = self.tools.execute(tool_name, tool_args)
+                    
+                    # Log to healer if still failing
+                    if "Error" in result:
+                        self.healer.log_event(f"Tool {tool_name} failed even after healing attempt: {result[:100]}", "ERROR")
+
                 # Display truncated result
                 display_result = result[:500] + "..." if len(result) > 500 else result
                 console.print(f"  [dim green]   → {display_result}[/dim green]")
 
-                # Add tool result to messages
+                # Add tool result to messages (with latest result)
                 tool_msg = build_tool_result_message(tool_id, result)
                 all_messages.append(tool_msg)
                 self.messages.append(tool_msg)
-                
-                # Proactive self-correction if tool errored and we are autonomous
-                if self.autonomous_pilot and "Error" in result:
-                    logger.warning(f"Tool {tool_name} failed in autonomous mode. Retrying with different approach...")
-                    # LLM will see the error in history and hopefully fix it in next iteration.
 
                 # Save to SQLite
                 self.sqlite.save_message(
