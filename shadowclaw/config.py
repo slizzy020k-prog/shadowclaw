@@ -15,6 +15,27 @@ class Config:
         self.config_dir = Path(config_dir) if config_dir else Path(__file__).parent.parent
         self._data: dict[str, Any] = {}
         self._load()
+        self.setup_environment()
+
+    def setup_environment(self):
+        """Inject local bin directories into PATH for tool discovery."""
+        local_bin = Path.home() / "go" / "bin"
+        project_bin = self.config_dir / "tools" / "bin"
+        
+        current_path = os.getenv("PATH", "")
+        paths = current_path.split(os.pathsep)
+        
+        added = False
+        if local_bin.exists() and str(local_bin) not in paths:
+            paths.insert(0, str(local_bin))
+            added = True
+            
+        if project_bin.exists() and str(project_bin) not in paths:
+            paths.insert(0, str(project_bin))
+            added = True
+            
+        if added:
+            os.environ["PATH"] = os.pathsep.join(paths)
 
     def _load(self):
         # Load .env

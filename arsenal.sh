@@ -7,6 +7,9 @@
 
 echo "🏴 Initializing Arsenal Sync for ShadowClaw..."
 
+# Ensure local go/bin is in PATH for the check
+export PATH="$HOME/go/bin:$PATH"
+
 # Check if user is on Arch/BlackArch
 if [ ! -f /etc/arch-release ]; then
     echo "❌ Error: This script is optimized for Arch Linux / BlackArch."
