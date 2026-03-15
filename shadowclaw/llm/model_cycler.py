@@ -54,6 +54,7 @@ class ModelCycler:
         temperature: float = 0.7,
         max_tokens: int = 16384,
         stream: bool = True,
+        stream_callback: Any | None = None,
     ) -> dict[str, Any]:
         """
         Send chat request, automatically cycling through models on failure.
@@ -89,6 +90,7 @@ class ModelCycler:
                     temperature=temperature,
                     max_tokens=max_tokens,
                     stream=stream,
+                    stream_callback=stream_callback,
                 )
                 result["model_used"] = model
                 return result

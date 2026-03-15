@@ -81,10 +81,21 @@ else
     echo -e "  ${YELLOW}Docker not found — Advanced Recon/Memory tools won't be available (SQLite fallback will work)${NC}"
 fi
 
-# ── Create data dir ──
-echo -e "${YELLOW}[6/6]${NC} Creating data directory..."
-mkdir -p ~/.shadowclaw
-echo -e "  ${GREEN}~/.shadowclaw created${NC}"
+# ── Check GPU (AMD ROCm) ──
+echo -e "${YELLOW}[6/7]${NC} Checking GPU Acceleration (AMD ROCm)..."
+if command -v rocminfo &>/dev/null || [ -n "$HSA_OVERRIDE_GFX_VERSION" ]; then
+    echo -e "  ROCm: ${GREEN}detected / configured${NC}"
+else
+    echo -e "  ROCm: ${YELLOW}not found (Ollama will use CPU)${NC}"
+fi
+
+# ── Arsenal Status ──
+echo -e "${YELLOW}[7/7]${NC} Auditing offensive arsenal..."
+if [ -f "./arsenal.sh" ]; then
+    bash ./arsenal.sh --check
+else
+    echo -e "  ${RED}arsenal.sh missing${NC}"
+fi
 
 # ── Done ──
 echo ""
@@ -92,12 +103,8 @@ echo -e "${GREEN}${BOLD}✓ Installation complete!${NC}"
 echo ""
 echo -e "  ${BOLD}Next steps:${NC}"
 echo -e "  1. Edit ${CYAN}.env${NC} and set your OpenRouter API key"
-echo -e "     ${DIM}Get a free key at: https://openrouter.ai${NC}"
-echo ""
 echo -e "  2. Launch ShadowClaw:"
-echo -e "     ${CYAN}source venv/bin/activate${NC}"
-echo -e "     ${CYAN}python -m shadowclaw${NC}"
-echo ""
-echo -e "  ${DIM}Or use the shortcut:${NC}"
 echo -e "     ${CYAN}./venv/bin/python -m shadowclaw${NC}"
+echo ""
+echo -e "  ${DIM}Hardware Note: AMD iGPU acceleration is active via HSA_OVERRIDE_GFX_VERSION.${NC}"
 echo ""

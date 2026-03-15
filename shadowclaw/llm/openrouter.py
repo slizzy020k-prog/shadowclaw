@@ -29,6 +29,7 @@ class OpenRouterClient:
         temperature: float = 0.7,
         max_tokens: int = 16384,
         stream: bool = False,
+        stream_callback: Any | None = None,
     ) -> dict[str, Any]:
         """Send a chat completion request. Returns the full response dict."""
         kwargs: dict[str, Any] = {
@@ -44,7 +45,7 @@ class OpenRouterClient:
 
         try:
             if stream:
-                return self._stream_chat(kwargs)
+                return self._stream_chat(kwargs, stream_callback)
             else:
                 response = self.client.chat.completions.create(**kwargs)
                 return self._parse_response(response)
@@ -55,7 +56,7 @@ class OpenRouterClient:
             logger.error(f"Unexpected error calling {model}: {e}")
             raise
 
-    def _stream_chat(self, kwargs: dict[str, Any]) -> dict[str, Any]:
+    def _stream_chat(self, kwargs: dict[str, Any], stream_callback: Any | None = None) -> dict[str, Any]:
         """Stream chat and accumulate into a single response dict."""
         content_parts: list[str] = []
         tool_calls_acc: dict[int, dict] = {}
@@ -76,6 +77,8 @@ class OpenRouterClient:
                 # Content
                 if getattr(delta, 'content', None):
                     content_parts.append(delta.content)
+                    if stream_callback:
+                        stream_callback(delta.content)
 
                 # Tool calls (streamed incrementally)
                 if getattr(delta, 'tool_calls', None):

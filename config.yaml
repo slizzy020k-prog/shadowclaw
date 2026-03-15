@@ -15,10 +15,10 @@ ollama:
   base_url: "http://localhost:11434"
   # Performance Tuning
   options:
-    num_ctx: 2048
-    num_thread: 6
-    num_predict: 512
-    keep_alive: "-1"              # Keep models infinitely loaded in memory
+    num_ctx: 8192
+    num_predict: 2048
+    num_thread: 8
+    keep_alive: "5m"              # Keep models loaded for 5 minutes of inactivity
   # Optional: Default local model (not used when OpenRouter is primary fallback)
   general_model: "jaahas/qwen3.5-uncensored:4b"
   # Specialist model for red team / exploit / offensive security

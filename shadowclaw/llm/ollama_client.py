@@ -54,6 +54,7 @@ class OllamaClient:
         temperature: float = 0.7,
         max_tokens: int = 16384,
         stream: bool = False,
+        stream_callback: Any | None = None,
     ) -> dict[str, Any]:
         """Send chat completion to local Ollama model."""
         use_model = model or self.model
@@ -74,7 +75,7 @@ class OllamaClient:
 
         try:
             if stream:
-                return self._stream_chat(kwargs, use_model)
+                return self._stream_chat(kwargs, use_model, stream_callback)
             else:
                 response = self.client.chat.completions.create(**kwargs)
                 return self._parse_response(response)
@@ -82,7 +83,7 @@ class OllamaClient:
             logger.error(f"Ollama error on model {use_model}: {e}")
             raise
 
-    def _stream_chat(self, kwargs: dict[str, Any], model_name: str) -> dict[str, Any]:
+    def _stream_chat(self, kwargs: dict[str, Any], model_name: str, stream_callback: Any | None = None) -> dict[str, Any]:
         """Stream chat and accumulate response."""
         stream = self.client.chat.completions.create(**kwargs)
 
@@ -100,6 +101,8 @@ class OllamaClient:
 
             if delta.content:
                 content_parts.append(delta.content)
+                if stream_callback:
+                    stream_callback(delta.content)
 
             if delta.tool_calls:
                 for tc in delta.tool_calls:

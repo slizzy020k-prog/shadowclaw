@@ -5,9 +5,9 @@ from typing import Any
 
 logger = logging.getLogger("shadowclaw.llm")
 
-# Approximate tokens-per-character ratios for different content types.
-# Using a conservative 1 token ≈ 3.5 characters (GPT-family average).
-CHARS_PER_TOKEN = 3.5
+# Conservative ratio: 1 token ≈ 2.0 characters (safer for hex/binary code)
+# GPT models average 3.5-4, but offensive payloads are denser.
+CHARS_PER_TOKEN = 2.0
 
 # Default context limits for common free models
 MODEL_CONTEXT_LIMITS = {

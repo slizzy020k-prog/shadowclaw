@@ -142,6 +142,7 @@ class OllamaRouter:
         temperature: float = 0.7,
         max_tokens: int = 16384,
         stream: bool = False,
+        stream_callback: Any | None = None,
     ) -> dict[str, Any]:
         """Route and send chat completion to the appropriate Ollama model.
 
@@ -186,6 +187,7 @@ class OllamaRouter:
             temperature=temperature,
             max_tokens=max_tokens,
             stream=stream,
+            stream_callback=stream_callback,
         )
 
         # Tag the response with routing info

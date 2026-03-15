@@ -387,6 +387,17 @@ class Agent:
             from contextlib import nullcontext
             think_ctx = Live(Spinner("dots", text=f"Thinking... ({provider_label})", style="cyan"), console=console, transient=True) if not self.autonomous_pilot else nullcontext()
             
+            # Define a callback for real-time streaming display
+            def stream_token(token: str):
+                if not self.autonomous_pilot and hasattr(think_ctx, "update"):
+                    # Append token but keep it readable within the thinking context
+                    current_text = think_ctx.get_renderable().text
+                    new_text = current_text + token
+                    # Truncate if too long to avoid UI break
+                    if len(new_text) > 400:
+                        new_text = "..." + new_text[-397:]
+                    think_ctx.update(Spinner("dots", text=new_text, style="cyan"))
+
             with think_ctx:
                 try:
                     if route_to_ollama and self.ollama_router:
@@ -400,6 +411,7 @@ class Agent:
                                 temperature=self.config.llm.get("temperature", 0.7),
                                 max_tokens=self.config.llm.get("max_tokens", 16384),
                                 stream=self.config.llm.get("stream", True) if not self.autonomous_pilot else False,
+                                stream_callback=stream_token if not self.autonomous_pilot else None,
                             )
                         finally:
                             self.ollama_router._force_model = old_force
@@ -410,7 +422,8 @@ class Agent:
                             tools=self.tools.schemas if self.tools.schemas else None,
                             temperature=self.config.llm.get("temperature", 0.7),
                             max_tokens=self.config.llm.get("max_tokens", 16384),
-                            stream=False,
+                            stream=True, # Enable streaming for consistency
+                            stream_callback=stream_token if not self.autonomous_pilot else None,
                         )
                 except Exception as e:
                     if route_to_ollama:
