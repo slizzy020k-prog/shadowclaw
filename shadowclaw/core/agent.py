@@ -4,6 +4,7 @@ import logging
 import uuid
 from typing import Any, Optional
 from datetime import datetime
+from pathlib import Path
 from functools import partial
 
 from rich.console import Console
