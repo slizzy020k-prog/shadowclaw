@@ -71,3 +71,6 @@ TOOL_HANDLERS = {
     "manage_listener": manage_listener,
     "generate_beacon": generate_beacon
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

@@ -251,3 +251,6 @@ TOOL_HANDLERS = {
     "mcp_list_tools": mcp_list_tools,
     "mcp_call_tool": mcp_call_tool,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

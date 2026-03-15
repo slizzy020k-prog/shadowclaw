@@ -57,6 +57,16 @@ class Config:
     @property
     def agent(self) -> dict:
         return self._data.get("agent", {})
+        
+    @property
+    def specialist_mapping(self) -> dict[str, list[str]]:
+        default_mapping = {
+            "recon": ["list_directory", "search_files", "find_files", "scrape_url", "search_scraped_data", "analyze_screen"],
+            "exploit": ["run_command", "manage_listener", "generate_beacon", "delegate_to_autogen"],
+            "phish": ["generate_phish_page", "send_phish_campaign"],
+            "stealth": ["scrub_evidence", "obfuscate_python_code", "hide_process", "mask_environment"]
+        }
+        return self.agent.get("specialist_mapping", default_mapping)
 
     @property
     def llm(self) -> dict:

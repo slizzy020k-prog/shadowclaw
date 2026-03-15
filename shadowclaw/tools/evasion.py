@@ -52,3 +52,6 @@ TOOL_HANDLERS = {
     "hide_process": hide_process,
     "mask_environment": mask_environment
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

@@ -31,7 +31,7 @@ TOOL_SCHEMAS = [
                 "type": "object",
                 "properties": {
                     "command": {"type": "string", "description": "The shell command to execute"},
-                    "timeout": {"type": "integer", "description": "Timeout in seconds (default: 300)"},
+                    "timeout": {"type": "integer", "description": "Timeout in seconds (default: 60)"},
                     "cwd": {"type": "string", "description": "Working directory (optional)"},
                 },
                 "required": ["command"],
@@ -39,6 +39,8 @@ TOOL_SCHEMAS = [
         },
     },
 ]
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]
 
 
 # ═══════════════════════════════════════════════════════════

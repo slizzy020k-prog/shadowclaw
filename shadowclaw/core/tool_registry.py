@@ -10,7 +10,7 @@ from typing import Any, Callable
 logger = logging.getLogger("shadowclaw.core")
 
 # Default timeout for tool execution (seconds)
-DEFAULT_TOOL_TIMEOUT = 120
+DEFAULT_TOOL_TIMEOUT = 60
 
 # Tools that are allowed longer timeouts (e.g., nmap scans, web scraping)
 EXTENDED_TIMEOUT_TOOLS = {
@@ -20,7 +20,8 @@ EXTENDED_TIMEOUT_TOOLS = {
     "start_autonomous_mission": 600,
     "port_scan": 300,
     "enumerate_services": 180,
-    "shodan_search": 60,
+    "hackertarget_search": 30,
+    "crtsh_search": 60,
 }
 
 
@@ -34,6 +35,12 @@ class ToolRegistry:
 
     def register_module_tools(self, schemas: list[dict], handlers: dict[str, Callable]):
         """Register tools from a module."""
+        # Validate that each schema has a corresponding handler
+        schema_names = [s.get("function", {}).get("name") for s in schemas if s.get("type") == "function"]
+        for name in schema_names:
+            if name and name not in handlers:
+                logger.warning(f"Registration validation failed: Schema '{name}' has no corresponding handler.")
+                
         self._schemas.extend(schemas)
         self._handlers.update(handlers)
 

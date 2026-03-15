@@ -18,10 +18,22 @@ MODEL_CONTEXT_LIMITS = {
 }
 
 
+try:
+    import tiktoken
+    ENCODER = tiktoken.get_encoding("cl100k_base")
+except ImportError:
+    ENCODER = None
+
 def estimate_tokens(text: str) -> int:
-    """Fast token estimation without external dependencies."""
+    """Fast token estimation."""
     if not text:
         return 0
+    if ENCODER:
+        try:
+            return len(ENCODER.encode(text))
+        except Exception as e:
+            logger.debug(f"tiktoken encoding failed: {e}")
+            pass
     return max(1, int(len(text) / CHARS_PER_TOKEN))
 
 
@@ -39,7 +51,14 @@ def count_message_tokens(messages: list[dict[str, Any]]) -> int:
         for tc in tool_calls:
             func = tc.get("function", {})
             total += estimate_tokens(func.get("name", ""))
-            total += estimate_tokens(func.get("arguments", ""))
+            
+            # Extract arguments handle both dict and string
+            args = func.get("arguments", "")
+            if isinstance(args, str):
+                total += estimate_tokens(args)
+            elif isinstance(args, dict):
+                import json
+                total += estimate_tokens(json.dumps(args))
     return total
 
 

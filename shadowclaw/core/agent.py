@@ -453,18 +453,10 @@ class Agent:
         """Update last active timestamp for relevant specialists based on tool used."""
         now = datetime.now().timestamp()
         
-        recon_tools = ["list_directory", "search_files", "find_files", "scrape_url", "search_scraped_data", "analyze_screen"]
-        exploit_tools = ["run_command", "manage_listener", "generate_beacon", "delegate_to_autogen"]
-        phish_tools = ["generate_phish_page", "send_phish_campaign"]
-        stealth_tools_list = ["scrub_evidence", "obfuscate_python_code", "hide_process", "mask_environment"]
-
-        if tool_name in recon_tools:
-            self.specialist_activity["recon"] = now
-        elif tool_name in exploit_tools:
-            self.specialist_activity["exploit"] = now
-        elif tool_name in phish_tools:
-            self.specialist_activity["phish"] = now
-        elif tool_name in stealth_tools_list:
-            self.specialist_activity["stealth"] = now
+        mapping = self.config.specialist_mapping
         
+        for spec, tools in mapping.items():
+            if tool_name in tools:
+                self.specialist_activity[spec] = now
+
         logger.debug(f"Updated specialist status for tool: {tool_name}")

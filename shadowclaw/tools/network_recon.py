@@ -116,3 +116,6 @@ TOOL_HANDLERS = {
     "port_scan": port_scan,
     "enumerate_services": enumerate_services,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

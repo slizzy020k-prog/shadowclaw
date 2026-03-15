@@ -29,14 +29,31 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
-            "name": "shodan_search",
-            "description": "Search Shodan for information about an IP or host. Requires SHODAN_API_KEY in environment or config.",
+            "name": "hackertarget_search",
+            "description": "Search HackerTarget for information about an IP or host (open source mapping).",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
-                        "description": "The Shodan search query (e.g., 'ip:8.8.8.8' or 'apache')."
+                        "description": "The search query (e.g., 'example.com' or '8.8.8.8')."
+                    }
+                },
+                "required": ["query"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "crtsh_search",
+            "description": "Search crt.sh (Certificate Transparency logs) to discover subdomains for a domain API keyless.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The target domain to search (e.g., 'example.com')."
                     }
                 },
                 "required": ["query"]
@@ -66,31 +83,59 @@ def metadata_analyzer(file_path: str) -> str:
             f"  Modified: {stat.st_mtime}\n"
             f"  (Install exiftool for detailed metadata analysis)")
 
-def shodan_search(query: str, config: Any = None, **kwargs) -> str:
-    """Search Shodan."""
-    api_key = os.environ.get("SHODAN_API_KEY")
-    if not api_key and config:
-        api_key = getattr(config, "shodan_api_key", None)
-
-    if not api_key:
-        return "Error: Shodan API key not found in environment or config."
-
+def hackertarget_search(query: str, **kwargs) -> str:
+    """Search HackerTarget for host information."""
     try:
         import requests
-        logger.info(f"Searching Shodan for: {query}")
-        # Very basic Shodan host search if query is an IP
-        if query.replace('.', '').isdigit():
-            url = f"https://api.shodan.io/shodan/host/{query}?key={api_key}"
-        else:
-            url = f"https://api.shodan.io/shodan/host/search?key={api_key}&query={query}"
+        logger.info(f"Searching HackerTarget for: {query}")
+        url = f"https://api.hackertarget.com/hostsearch/?q={query}"
         
-        response = requests.get(url, timeout=10)
+        response = requests.get(url, timeout=15)
         response.raise_for_status()
-        return f"Shodan results for {query}:\n{response.text[:2000]}..." # Truncated
+        
+        text = response.text.strip()
+        if "error" in text.lower():
+            return f"HackerTarget Error: {text}"
+            
+        return f"HackerTarget results for {query}:\n{text[:2000]}"
     except Exception as e:
-        return f"Error searching Shodan: {e}"
+        return f"Error searching HackerTarget: {e}"
+
+def crtsh_search(query: str, **kwargs) -> str:
+    """Search crt.sh to discover subdomains."""
+    try:
+        import requests
+        logger.info(f"Searching crt.sh for: {query}")
+        url = f"https://crt.sh/?q={query}&output=json"
+        
+        # crt.sh sometimes throws 502/503 under load, setting timeout
+        response = requests.get(url, timeout=30)
+        
+        if response.status_code != 200:
+             return f"Error: crt.sh returned status code {response.status_code}"
+             
+        data = response.json()
+        subdomains = set()
+        for entry in data:
+            name_value = entry.get("name_value", "")
+            # Handle multiple subdomains joined by newlines in single entries
+            for sub in name_value.split("\n"):
+                if sub:
+                    subdomains.add(sub.strip().lower())
+                    
+        if not subdomains:
+             return f"No subdomains found for {query} on crt.sh."
+             
+        results = "\n".join(sorted(list(subdomains)))
+        return f"crt.sh Subdomains for {query}:\n{results[:2000]}" # Truncated if massive
+    except Exception as e:
+        return f"Error searching crt.sh: {e}"
 
 TOOL_HANDLERS = {
     "metadata_analyzer": metadata_analyzer,
-    "shodan_search": shodan_search,
+    "hackertarget_search": hackertarget_search,
+    "crtsh_search": crtsh_search,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

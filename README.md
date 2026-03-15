@@ -60,10 +60,11 @@ We provide a PowerShell installation script to bootstrap the virtual environment
 > 1. [Ollama natively for Windows](https://ollama.com/download/windows)
 > 2. [Docker Desktop](https://www.docker.com/products/docker-desktop/) (to run the Qdrant database: `docker run -p 6333:6333 qdrant/qdrant`)
 
-Run the bootstrapper as an Administrator:
+Run the bootstrapper as an Administrator (if you encounter execution policy errors, bypass them as shown below):
 ```powershell
 git clone https://github.com/slizzy020k-prog/shadowclaw.git
 cd shadowclaw
+Set-ExecutionPolicy Bypass -Scope Process -Force
 .\install.ps1
 ```
 

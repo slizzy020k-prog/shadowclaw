@@ -107,3 +107,6 @@ TOOL_HANDLERS = {
     "secure_loot_packager": secure_loot_packager,
     "dead_drop_sync": dead_drop_sync,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

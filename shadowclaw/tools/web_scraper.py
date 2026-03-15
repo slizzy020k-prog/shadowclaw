@@ -280,3 +280,6 @@ TOOL_HANDLERS = {
     "scrape_url": scrape_url,
     "search_scraped_data": search_scraped_data,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

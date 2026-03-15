@@ -280,3 +280,6 @@ TOOL_HANDLERS = {
     "search_files": search_files,
     "find_files": find_files,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

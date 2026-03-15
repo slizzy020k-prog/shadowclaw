@@ -178,3 +178,6 @@ TOOL_HANDLERS = {
     "search_memory": search_memory,
     "recall_session": recall_session,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

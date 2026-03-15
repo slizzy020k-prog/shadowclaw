@@ -1,4 +1,6 @@
 # Requires -RunAsAdministrator
+# Note: If you get an execution policy error, consider running this first:
+# Set-ExecutionPolicy Bypass -Scope Process -Force
 <#
 .SYNOPSIS
     Automated installation script for ShadowClaw Agent on Windows via PowerShell.
@@ -45,11 +47,11 @@ if (-not (Test-Path -Path "venv")) {
 Write-Host "[*] Installing Python dependencies..." -ForegroundColor Yellow
 $PipExec = ".\venv\Scripts\pip.exe"
 
-& $PipExec install -r requirements.txt | Out-Null
+& $PipExec install --upgrade pip -q
+& $PipExec install -e ".[dev]" -q
 if ($LASTEXITCODE -ne 0) {
-    # Fallback to direct library installation if requirements.txt gives issues
-    Write-Host "[!] Failing to load requirements.txt. Installing bare dependencies..." -ForegroundColor Yellow
-    & $PipExec install qdrant-client sentence-transformers openai requests pyyaml python-dotenv prompt_toolkit rich scrapling[playwright] markdownify pyautogen agentlightning
+    Write-Host "[!] Failed to install dependencies from pyproject.toml." -ForegroundColor Red
+    exit 1
 }
 
 Write-Host "[+] Dependencies installed successfully." -ForegroundColor Green

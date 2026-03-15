@@ -54,6 +54,7 @@ source venv/bin/activate
 echo -e "${YELLOW}[3/6]${NC} Installing dependencies..."
 pip install --upgrade pip -q
 pip install -e ".[dev]" -q
+playwright install chromium
 echo -e "  ${GREEN}Dependencies installed${NC}"
 
 # ── Setup .env ──

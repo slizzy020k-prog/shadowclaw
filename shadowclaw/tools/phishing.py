@@ -95,3 +95,6 @@ TOOL_HANDLERS = {
     "generate_phish_page": generate_phish_page,
     "send_phish_campaign": send_phish_campaign,
 }
+
+
+__all__ = ["TOOL_SCHEMAS", "TOOL_HANDLERS"]

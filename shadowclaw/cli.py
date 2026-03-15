@@ -3,6 +3,12 @@
 import sys
 import logging
 from pathlib import Path
+import site
+
+# Ensure local site-packages is in path for modules like InquirerPy
+user_site = site.getusersitepackages()
+if user_site not in sys.path:
+    sys.path.insert(0, user_site)
 
 from rich.console import Console
 from rich.markdown import Markdown
@@ -133,6 +139,9 @@ def run_cli():
     # Main loop
     while True:
         try:
+            # We use prompt_toolkit for text input. 
+            # To add an interactive selector, we can intercept an empty input or a specific key, 
+            # but simpler: let's add a special command "/menu" that triggers a rich choice menu.
             user_input = prompt_session.prompt(
                 "\n🔱 ShadowClaw > ",
             ).strip()
@@ -142,6 +151,30 @@ def run_cli():
 
         if not user_input:
             continue
+            
+        if user_input.lower() == "/menu":
+            from InquirerPy import inquirer
+            from InquirerPy.base.control import Choice
+            
+            action = inquirer.select(
+                message="Select a command:",
+                choices=[
+                    Choice("/status", "📊 View Status"),
+                    Choice("/models", "🧠 View Models"),
+                    Choice("/tools", "🔧 View Tools"),
+                    Choice("/mcp", "🔌 View MCP Servers"),
+                    Choice("/open_ui", "🌐 Open Web Dashboard"),
+                    Choice("/clear", "🧹 Clear Memory"),
+                    Choice("/exit", "❌ Exit"),
+                    Choice("back", "⬅️  Back to prompt")
+                ],
+                default="/status"
+            ).execute()
+            
+            if action == "back":
+                continue
+            
+            user_input = action
 
         # Handle commands
         if user_input.startswith("/"):
@@ -208,6 +241,15 @@ def _handle_command(cmd: str, agent: Agent, config: Config):
         agent.messages.clear()
         console.print("[success]Conversation cleared.[/success]")
 
+    elif cmd == "/open_ui":
+        import webbrowser
+        ui_path = Path(__file__).parent / "ui" / "index.html"
+        if ui_path.exists():
+            webbrowser.open(f"file://{ui_path.absolute()}")
+            console.print(f"[success]Opened Web Dashboard: {ui_path.absolute()}[/success]")
+        else:
+            console.print(f"[error]UI Dashboard not found at {ui_path.absolute()}[/error]")
+
     elif cmd == "/ollama":
         result = agent.switch_to_ollama()
         console.print(result)
@@ -245,6 +287,16 @@ def _handle_command(cmd: str, agent: Agent, config: Config):
     elif cmd in ("/exit", "/quit", "/q"):
         console.print("[dim]Goodbye.[/dim]")
         sys.exit(0)
+        
+    elif cmd.startswith("/mission"):
+        parts = cmd.split(" ", 1)
+        if len(parts) < 2:
+            console.print("[bold red]Usage: /mission <objective>[/bold red]")
+        else:
+            objective = parts[1].strip()
+            console.print(f"  [dim]🚀 Launching mission: {objective}[/dim]")
+            result = agent.tools.execute("start_autonomous_mission", {"objective": objective, "agent": agent})
+            console.print(Panel(result, title="Mission Complete", border_style="green"))
 
     else:
         console.print(f"[warning]Unknown command: {cmd}. Type /help for available commands.[/warning]")
