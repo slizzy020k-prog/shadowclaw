@@ -27,51 +27,54 @@ console = Console(theme=Theme({
     "warning": "yellow",
     "error": "bold red",
     "success": "bold green",
+    "technical": "bold bright_magenta",
+    "hacker": "bold bright_green",
 }))
 
 BANNER = r"""
-[bold cyan]
+[bold bright_green]
  ███████╗██╗  ██╗ █████╗ ██████╗  ██████╗ ██╗    ██╗ ██████╗██╗      █████╗ ██╗    ██╗
  ██╔════╝██║  ██║██╔══██╗██╔══██╗██╔═══██╗██║    ██║██╔════╝██║     ██╔══██╗██║    ██║
  ███████╗███████║███████║██║  ██║██║   ██║██║ █╗ ██║██║     ██║     ███████║██║ █╗ ██║
  ╚════██║██╔══██║██╔══██║██║  ██║██║   ██║██║███╗██║██║     ██║     ██╔══██║██║███╗██║
  ███████║██║  ██║██║  ██║██████╔╝╚██████╔╝╚███╔███╔╝╚██████╗███████╗██║  ██║╚███╔███╔╝
  ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝  ╚═════╝  ╚══╝╚══╝  ╚═════╝╚══════╝╚═╝  ╚═╝ ╚══╝╚══╝
-[/bold cyan]
-[dim]  Autonomous AI Coding & Pentesting Agent[/dim]
-[dim]  ═══════════════════════════════════════[/dim]
+[/bold bright_green]
+[dim green]  >_ Autonomous AI Coding & Pentesting Agent[/dim green]
+[dim green]  ════════════════════════════════════════════════════════════════════════════════[/dim green]
 """
 
 HELP_TEXT = """
-**ShadowClaw Commands:**
-| Command | Description |
-|---------|-------------|
-| `/help` | Show this help message |
-| `/status` | Show agent status (session, model, memory) |
-| `/models` | Show available models |
-| `/tools` | List all available tools |
-| `/mcp` | List MCP servers |
-| `/ollama` | Switch to local Ollama (dual-model auto-routing) |
-| `/ollama-status` | Show Ollama model availability |
-| `/redteam` | Force all requests to Red Team model |
-| `/general` | Force all requests to General model |
-| `/auto` | Re-enable auto keyword-based routing |
-| `/openrouter` | Switch to OpenRouter (cloud models) |
-| `/provider` | Show active LLM provider |
-| `/clear` | Clear conversation history |
-| `/exit` | Exit ShadowClaw |
+[bold green]S H A D O W C L A W   C O M M A N D S[/]
 
-**Capabilities:**
-- Ask me to **edit files**, **read code**, or **write new code**
-- Ask me to **run commands** (nmap, scripts, etc.) — I'll execute them immediately
-- Ask me to **scrape websites** and I'll remember the content
-- Ask me to **pentest a target** and I'll use MCP tools
-- I **remember** past conversations and can reference them
+[hacker]CORE OPERATIONS[/]
+  [technical]/help[/]          Show this data-sphere map
+  [technical]/status[/]        Terminal diagnostics (session, model, memory)
+  [technical]/clear[/]         Wipe session trace
+  [technical]/exit[/]          Disconnect from the grid
 
-**Hybrid Auto-Routing System:**
-- ☁️ **Primary**: OpenRouter (`qwen/qwen3-coder:free` default) — handles all standard requests fast
-- 🔴 **Fallback**: Ollama (`f0rc3ps/nu11secur1tyAIRedTeam`) — handles exploit/offensive security queries automatically
-- Use `/redteam` or `/general` to force a specific local model, or `/auto` to resume hybrid routing
+[hacker]INTEL & TOOLS[/]
+  [technical]/models[/]        View active neural nodes
+  [technical]/tools[/]         Enumerate available payload modules
+  [technical]/mcp[/]           List MCP bridge servers
+  [technical]/mission[/]       Launch autonomous operation (e.g., /mission hunt bugs)
+
+[hacker]NETWORK & PROVIDERS[/]
+  [technical]/ollama[/]        Switch to local neural routing (dual-model)
+  [technical]/ollama-status[/] Check local node availability
+  [technical]/redteam[/]       Force Red Team offensive mode
+  [technical]/general[/]       Force General purpose mode
+  [technical]/auto[/]          Resume hybrid auto-routing
+  [technical]/openrouter[/]    Switch to OpenRouter cloud uplink
+  [technical]/provider[/]      Display active upstream connection
+
+[dim green]────────────────────────────────────────────────────────────────────────────────[/]
+[bold cyan]C A P A B I L I T I E S :[/]
+• [green]Edit/Create[/] source code across the workspace
+• [green]Execute[/] shell commands & security tooling immediately
+• [green]Scrape[/] and ingest web data-streams
+• [green]Pentest[/] targets using MCP-integrated modules
+• [green]Remember[/] architectural patterns and past sessions
 """
 
 
@@ -128,15 +131,16 @@ def run_cli():
     status_table.add_row("[technical]Qdrant[/]", f"[{'hacker' if agent.qdrant.is_connected else 'warning'}]{'connected' if agent.qdrant.is_connected else 'offline (SQLite only)'}[/]")
     status_table.add_row("[technical]Tools[/]", f"[cyan]{len(agent.tools.tool_names)}[/]")
     
-    from rich.box import HEAVY
+    from rich.box import DOUBLE_EDGE
     console.print(Panel(
         status_table, 
-        title="[technical]STATUS_READY[/]", 
-        border_style="bright_blue",
-        box=HEAVY
+        title="[technical] SYST3M_READY [/]", 
+        border_style="bright_green",
+        box=DOUBLE_EDGE,
+        subtitle="[dim green] Uplink Established [/dim green]"
     ))
     console.print()
-    console.print("  [dim]Type [hacker]/help[/hacker] for commands, or start chatting.[/dim]\n")
+    console.print("  [dim green]Ready for input. Type [hacker]/help[/hacker] or use the [hacker]/menu[/hacker].[/dim green]\n")
 
     # Prompt session with history
     # Use shlex style prompt
@@ -203,22 +207,25 @@ def run_cli():
 
         # Process through agent
         try:
-            response = agent.process(user_input)
+            with console.status("[bold green]Processing signal...[/bold green]", spinner="arc"):
+                response = agent.process(user_input)
+            
             console.print()
             try:
+                from rich.box import ROUNDED
                 console.print(Panel(
                     Markdown(response),
-                    title=f"[hacker]SHADOWCLAW_RESPONSE[/] [dim]({agent.active_provider})[/dim]",
-                    border_style="bright_magenta",
-                    box=None, # Clean look for long text
+                    title=f"[hacker] SHADOWCLAW_OUTPUT [/] [dim green]via {agent.active_provider}[/dim green]",
+                    border_style="bright_green",
+                    box=ROUNDED,
                     padding=(1, 2),
                 ))
             except Exception:
                 # Fallback if markdown rendering fails
                 console.print(Panel(
                     response,
-                    title=f"[bold cyan]ShadowClaw[/]",
-                    border_style="cyan",
+                    title=f"[bold green] SHADOWCLAW_PLAIN [/]",
+                    border_style="green",
                 ))
         except KeyboardInterrupt:
             console.print("\n[warning]Interrupted.[/warning]")
@@ -328,7 +335,7 @@ def _display_tools_table(agent: Agent):
     
     table = Table(
         title="[hacker]TOOL_REGISTRY_COLLECTION[/]",
-        subtitle=f"[technical]{len(agent.tools.tool_names)} total tools available[/]",
+        caption=f"[technical]{len(agent.tools.tool_names)} total tools available[/]",
         border_style="bright_blue",
         box=DOUBLE_EDGE,
         header_style="bold bright_white"
