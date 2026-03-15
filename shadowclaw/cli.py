@@ -352,6 +352,7 @@ def _display_tools_table(agent: Agent):
         "C2/Exploit": ["manage_listener", "generate_beacon", "generate_phish_page", "send_phish_campaign", "delegate_remote_task", "check_node_status"],
         "Stealth": ["hide_process", "mask_environment", "scrub_evidence", "obfuscate_python_code"],
         "Core/AI": ["run_command", "ingest_dataset", "search_memory", "recall_session", "scrape_url", "search_scraped_data", "delegate_to_autogen", "analyze_screen", "start_autonomous_mission"],
+        "System": ["sync_arsenal_tools"],
         "MCP": ["mcp_list_tools", "mcp_call_tool"],
     }
 

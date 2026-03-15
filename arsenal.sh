@@ -33,6 +33,12 @@ TOOLS=(
     "ffuf"
 )
 
+# Check for non-interactive flag
+AUTO_YES=false
+if [[ "$1" == "-y" || "$1" == "--yes" ]]; then
+    AUTO_YES=true
+fi
+
 echo "🛰️  Checking for missing tools..."
 MISSING_TOOLS=()
 for tool in "${TOOLS[@]}"; do
@@ -47,6 +53,14 @@ if [ ${#MISSING_TOOLS[@]} -eq 0 ]; then
 fi
 
 echo "📦 Missing components detected: ${MISSING_TOOLS[*]}"
+
+if [ "$AUTO_YES" = true ]; then
+    echo "🚀 Auto-syncing arsenal (non-interactive)..."
+    sudo pacman -S --needed --noconfirm "${MISSING_TOOLS[@]}"
+    echo "✅ Arsenal synchronization complete."
+    exit 0
+fi
+
 echo "⚠️  This action requires sudo privileges to sync with BlackArch repositories."
 echo "   Command: sudo pacman -S --needed ${MISSING_TOOLS[*]}"
 
