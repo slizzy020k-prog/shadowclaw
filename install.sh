@@ -67,19 +67,18 @@ else
 fi
 
 # ── Check Docker & Qdrant ──
-echo -e "${YELLOW}[5/6]${NC} Checking Docker & Qdrant..."
+echo -e "${YELLOW}[5/6]${NC} Checking Docker for Recon/Memory Stack..."
 if command -v docker &>/dev/null; then
     echo -e "  Docker: ${GREEN}found${NC}"
-    if docker compose version &>/dev/null 2>&1; then
-        echo -e "  Starting Qdrant..."
-        docker compose up -d 2>/dev/null || true
-        echo -e "  ${GREEN}Qdrant started on port 6333${NC}"
+    if docker compose version &>/dev/null 2>&1 || docker-compose version &>/dev/null 2>&1; then
+        echo -e "  Starting full Qdrant/ELK/Kafka/Recon stack..."
+        docker compose up -d --build 2>/dev/null || docker-compose up -d --build 2>/dev/null || true
+        echo -e "  ${GREEN}Persistent services started (Qdrant, ELK, Kafka, Recon)${NC}"
     else
-        echo -e "  ${YELLOW}docker compose not available — start Qdrant manually:${NC}"
-        echo -e "    docker run -d -p 6333:6333 qdrant/qdrant"
+        echo -e "  ${YELLOW}docker compose not available — you will need to start services manually.${NC}"
     fi
 else
-    echo -e "  ${YELLOW}Docker not found — Qdrant won't be available (SQLite fallback will work)${NC}"
+    echo -e "  ${YELLOW}Docker not found — Advanced Recon/Memory tools won't be available (SQLite fallback will work)${NC}"
 fi
 
 # ── Create data dir ──

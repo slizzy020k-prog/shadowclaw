@@ -28,6 +28,12 @@ ShadowClaw integrates **Scrapling** and **Playwright** to spin up headless Chrom
 ### 5. Recursive Memory & Reflections
 ShadowClaw now learns from its own history. Using the **Reflection Agent**, it reviews past session logs to distill tactical lessons (e.g., "Always use -sT scan for this domain"). These lessons are stored in a dedicated Qdrant collection and automatically injected into the system prompt for future tasks.
 
+### 5. Recon Stack & Dual Memory Systems
+ShadowClaw now ships with a full OS Reconnaissance backend via Docker Compose.
+- **ELK & Kafka**: Distributed data pipelining. Scans from `masscan`, `zmap`, and `whatweb` are piped instantly to Kibana.
+- **Dual Vector Space**: Qdrant memory is dynamically segregated into `shadowclaw_general` and `shadowclaw_pentest`. The agent can pull hacking techniques specifically without clashing with standard RAG data.
+- **Dataset Ingestion**: You can provide `.json`, `.csv`, or `.txt` datasets (code, exploits, documentation) and the AI can ingest them dynamically into its custom memory banks using `/ingest`.
+
 ### 6. Multimodal Vision ("Eyes")
 The inclusion of the `analyze_screen` tool allows the agent to take system screenshots and analyze them using local vision models (like Llama-3-Vision). It can now "see" browser results or desktop states directly.
 
@@ -49,6 +55,11 @@ ShadowClaw was built natively for Linux. For Debian/Arch based systems, simply r
 ```bash
 git clone https://github.com/slizzy020k-prog/shadowclaw.git
 cd shadowclaw
+
+# Boot up the databases, ELK stack, Kafka, and Recon Node:
+docker-compose up -d --build
+
+# Set up the Python environment:
 chmod +x install.sh
 ./install.sh
 ```
@@ -58,7 +69,12 @@ We provide a PowerShell installation script to bootstrap the virtual environment
 
 > **Note:** To run ShadowClaw natively on Windows, you must separately install:
 > 1. [Ollama natively for Windows](https://ollama.com/download/windows)
-> 2. [Docker Desktop](https://www.docker.com/products/docker-desktop/) (to run the Qdrant database: `docker run -p 6333:6333 qdrant/qdrant`)
+> 2. [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Used to run the Qdrant DB, ELK stack, Kafka, and the `shadowclaw-recon-node`).
+> 
+> To launch the full memory and recon stack via Docker:
+> ```powershell
+> docker-compose up -d --build
+> ```
 
 Run the bootstrapper as an Administrator (if you encounter execution policy errors, bypass them as shown below):
 ```powershell

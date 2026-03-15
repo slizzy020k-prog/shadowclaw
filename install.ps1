@@ -27,11 +27,21 @@ $PythonVersion = python --version
 Write-Host "[+] Found Python: $PythonVersion" -ForegroundColor Green
 
 # 2. Check Pip installation
-Write-Host "[*] Checking Pip installation..." -ForegroundColor Yellow
-$PipPath = Get-Command pip -ErrorAction SilentlyContinue
-if (-not $PipPath) {
-    Write-Host "[!] Pip is not installed or not in PATH." -ForegroundColor Red
-    exit 1
+Write-Host "[5/5] Checking Docker for Recon/Memory Stack..." -ForegroundColor Yellow
+if (Get-Command docker-compose -ErrorAction SilentlyContinue) {
+    Write-Host "  Starting full Qdrant/ELK/Kafka/Recon stack..." -ForegroundColor Green
+    docker-compose up -d --build 2>$null
+    Write-Host "  Persistent services started (Qdrant, ELK, Kafka, Recon)" -ForegroundColor Green
+} elseif (Get-Command docker -ErrorAction SilentlyContinue) {
+    if (docker compose version 2>$null) {
+        Write-Host "  Starting full Qdrant/ELK/Kafka/Recon stack..." -ForegroundColor Green
+        docker compose up -d --build 2>$null
+        Write-Host "  Persistent services started (Qdrant, ELK, Kafka, Recon)" -ForegroundColor Green
+    } else {
+        Write-Host "  Docker found but docker-compose missing. Start services manually." -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "  Docker not found. Advanced Recon/Memory tools won't be available (SQLite will be used)." -ForegroundColor Yellow
 }
 
 # 3. Create Virtual Environment

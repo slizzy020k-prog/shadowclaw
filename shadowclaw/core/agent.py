@@ -379,10 +379,12 @@ class Agent:
 
                 # Store in RAG for future retrieval (non-fatal)
                 try:
+                    target_db = "shadowclaw_pentest" if classification == "redteam" else "shadowclaw_general"
                     self.rag.store_conversation_turn(
                         user_msg=user_input,
                         assistant_msg=final_response,
                         session_id=self.session_id,
+                        collection=target_db
                     )
                 except Exception as e:
                     logger.debug(f"RAG storage skipped: {e}")

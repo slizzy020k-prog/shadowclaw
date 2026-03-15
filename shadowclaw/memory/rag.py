@@ -69,7 +69,7 @@ class RAGPipeline:
         query_vector = embed_text(query, self.embedding_model)
         if not query_vector:  # Embeddings unavailable
             return []
-        collections = collections or ["shadowclaw_conversations", "shadowclaw_scrapes", "shadowclaw_knowledge"]
+        collections = collections or ["shadowclaw_general", "shadowclaw_pentest"]
 
         all_results = []
         for collection in collections:
@@ -136,7 +136,7 @@ class RAGPipeline:
         user_msg: str,
         assistant_msg: str,
         session_id: str,
-        collection: str = "shadowclaw_conversations",
+        collection: str = "shadowclaw_general",
     ):
         """Store a conversation turn for future retrieval."""
         combined = f"User: {user_msg}\nAssistant: {assistant_msg}"
