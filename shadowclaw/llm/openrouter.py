@@ -98,7 +98,8 @@ class OpenRouterClient:
                             if getattr(tc.function, 'arguments', None):
                                 tool_calls_acc[idx]["function"]["arguments"] += tc.function.arguments
         except Exception as e:
-            logger.error(f"Stream generation error: {e}")
+            logger.error(f"Stream generation error on {kwargs.get('model', 'unknown')}: {e}")
+            raise # Raise to allow ModelCycler to catch and fallback
 
         result: dict[str, Any] = {
             "content": "".join(content_parts) if content_parts else None,
