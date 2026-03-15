@@ -2,7 +2,7 @@
 
 ![ShadowClaw Status](https://img.shields.io/badge/Status-Operational-success?style=for-the-badge&logo=shadow)
 ![Tools](https://img.shields.io/badge/Arsenal-206_Active_Tools-red?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Platform-Linux_/_Windows-blue?style=for-the-badge)
+![API](https://img.shields.io/badge/API-Hybrid_Native-orange?style=for-the-badge)
 ![AI](https://img.shields.io/badge/Intelligence-RL_Reinforced-blueviolet?style=for-the-badge)
 
 **ShadowClaw** is a state-of-the-art, fully autonomous agent designed for offensive security research, red-team operations, and system self-healing. Unlike standard AI assistants, ShadowClaw is built to **execute**, **learn**, and **repair** itself across distributed infrastructures.
@@ -30,9 +30,16 @@ ShadowClaw synchronizes with enterprise-grade offensive stacks via Model Context
 
 ## 🧠 Autonomous Intelligence Core
 
-### 1. Reinforcement Learning (Agent Lightning)
+### 1. Hybrid Multi-Provider Routing
+ShadowClaw now features a high-performance routing layer that bypasses traditional proxies for maximum reliability and lower latency.
+- **Direct Native Integration**: Automatically detects and routes to **Mistral AI** and **Google Gemini** native APIs when keys are detected in `.env`.
+- **Intelligent Translation**: Seamlessly translates OpenRouter-style model strings (e.g., `google/gemini-2.0-flash-001`) into native provider formats on-the-fly.
+- **Reliability Layer**: Built-in `120s` timeout and `3x` retry logic specifically tuned for offensive payloads that might trigger false-positive waf blocks or transient network drops.
+- **Seamless Fallback**: Transparently falls back to **OpenRouter** or **Ollama** if native keys are missing or provider endpoints are unreachable.
+
+### 2. Reinforcement Learning (Agent Lightning)
 ShadowClaw doesn't just run commands; it learns from every success and failure.
-- **Trajectory Logs**: Saves `(State, Action, Reward)` pairs to JSONL files.
+- **Trajectory Logs**: Saves `(State, Action, Reward)` pairs to JSONL files for offline fine-tuning.
 - **Adaptive Pivoting**: If a deep scan timeouts, the agent learns to pivot to fast-mode heuristics autonomously.
 - **Reward System**: Uses a custom reward function (1.0 for terminal success) to train future-generation models.
 
@@ -70,6 +77,19 @@ sudo ./arsenal.sh
 # Launch via unified powershell script
 .\shadowclaw.ps1
 ```
+
+---
+
+---
+
+## 🛠️ Technical Deep Dive: Hybrid Routing Architecture
+
+ShadowClaw's orchestration layer (specifically within `shadowclaw/llm/openrouter.py`) implements a unique **Hybrid Routing** strategy:
+
+1.  **Direct Execution Path**: If a model request starts with `mistralai/` or `google/`, the agent checks for a native API key. If found, it establishes a direct persistent connection to the provider's production endpoint (e.g., `api.mistral.ai`).
+2.  **Adaptive Translation**: The routing core strips "OpenRouter-ism" (like `:free` suffixes) and maps IDs to native formats (e.g., `google/gemini-2.0-flash-001` → `gemini-2.0-flash-001`).
+3.  **Low-Latency Stream Handling**: By bypassing proxies, ShadowClaw achieves raw-provider latency, crucial for real-time interactive "Talking" tasks and high-speed tool output processing.
+4.  **Resilience Protocol**: Each native client is configured with custom timeout envelopes and auto-retry backoffs, ensuring that one failing provider doesn't stall the entire mission.
 
 ---
 
