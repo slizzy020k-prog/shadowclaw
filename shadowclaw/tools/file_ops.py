@@ -233,8 +233,8 @@ def search_files(pattern: str, path: str, file_pattern: str | None = None, case_
         # Search all common text files if no pattern
         files = [f for f in p.rglob("*") if f.is_file()]
 
-    results = []
-    match_count = 0
+    results: list[str] = []
+    match_count: int = 0
     
     # Heuristic to skip binaries
     def is_binary(file_path):
@@ -253,7 +253,7 @@ def search_files(pattern: str, path: str, file_pattern: str | None = None, case_
                     if regex.search(line):
                         rel_path = f.relative_to(p) if p.is_dir() else f.name
                         results.append(f"{rel_path}:{i+1}:{line.strip()}")
-                        match_count += 1
+                        match_count = match_count + 1
                         if match_count >= 50:
                             break
         except Exception:
@@ -280,7 +280,7 @@ def find_files(pattern: str, path: str, **kwargs) -> str:
     if not matches:
         return f"No files matching '{pattern}' in {p}"
 
-    entries = []
+    entries: list[str] = []
     for m in sorted(matches)[:50]:
         rel = m.relative_to(p)
         if m.is_file():
@@ -295,11 +295,12 @@ def find_files(pattern: str, path: str, **kwargs) -> str:
 
 
 def _format_size(size: int) -> str:
+    float_size: float = float(size)
     for unit in ["B", "KB", "MB", "GB"]:
-        if size < 1024:
-            return f"{size:.0f}{unit}" if unit == "B" else f"{size:.1f}{unit}"
-        size /= 1024
-    return f"{size:.1f}TB"
+        if float_size < 1024.0:
+            return f"{float_size:.0f}{unit}" if unit == "B" else f"{float_size:.1f}{unit}"
+        float_size /= 1024.0
+    return f"{float_size:.1f}TB"
 
 
 # ── Tool dispatcher ───────────────────────────────────────

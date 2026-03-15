@@ -83,8 +83,8 @@ class ToolRegistry:
 
     def register_special_tools(self, config: Any = None):
         """Register tools that require special setup (AutoGen, Vision, Mission)."""
-        from ..tools import vision_tool, stealth_tools
-        from .autogen_worker import AutoGenSwarm
+        from shadowclaw.tools import vision_tool, stealth_tools
+        from shadowclaw.core.autogen_worker import AutoGenSwarm
 
         # AutoGen delegation
         autogen_schema = [{
@@ -206,8 +206,10 @@ class ToolRegistry:
         hung tools from freezing the entire agent.
         """
         handler = self._handlers.get(tool_name)
-        if not handler:
+        if handler is None:
             return f"Error: Unknown tool '{tool_name}'. Available: {self.tool_names}"
+            
+        executable_handler = handler
 
         # Determine timeout for this tool
         timeout = EXTENDED_TIMEOUT_TOOLS.get(tool_name, DEFAULT_TOOL_TIMEOUT)
@@ -217,12 +219,12 @@ class ToolRegistry:
 
         def _run():
             try:
-                result = handler(**merged_args)
+                result = executable_handler(**merged_args)
                 return str(result) if result is not None else "(no output)"
             except TypeError:
                 # Handle unexpected keyword arguments gracefully
                 try:
-                    result = handler(**arguments)
+                    result = executable_handler(**arguments)
                     return str(result) if result is not None else "(no output)"
                 except Exception as e2:
                     return f"Error executing {tool_name}: {e2}"
@@ -241,6 +243,8 @@ class ToolRegistry:
             except Exception as e:
                 logger.error(f"Tool {tool_name} error: {e}")
                 return f"Error executing {tool_name}: {e}"
+                
+        return f"Error executing {tool_name}: executor failed to return."
 
     def get_tools_summary(self) -> str:
         """Human-readable summary of all tools."""
