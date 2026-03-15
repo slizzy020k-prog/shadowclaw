@@ -124,12 +124,12 @@ mcp_servers:
     description: "Pentesting tools — nmap, dirbuster, nikto, john, hashcat, wordlists"
   
   hexstrike:
-    enabled: false   # Disabled — package has known security audit issues
+    enabled: true
     name: "Hexstrike AI MCP"
-    command: "npx"
-    args: ["-y", "hexstrike-ai"]
+    command: "/home/arch/Project/mcp_servers/hexstrike-ai/shadowclaw_mcp.sh"
+    args: []
     transport: "stdio"
-    description: "AI-powered offensive security tools (disabled — flagged by AgentAudit)"
+    description: "AI-powered offensive security tools"
 
 # ─── Tool Settings ────────────────────────────────────────
 tools:

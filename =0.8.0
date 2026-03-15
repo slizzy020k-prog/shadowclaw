@@ -1,0 +1,140 @@
+Requirement already satisfied: crawl4ai in ./venv/lib/python3.14/site-packages (0.8.0)
+Requirement already satisfied: aiofiles>=24.1.0 in ./venv/lib/python3.14/site-packages (from crawl4ai) (25.1.0)
+Requirement already satisfied: aiohttp>=3.11.11 in ./venv/lib/python3.14/site-packages (from crawl4ai) (3.13.3)
+Requirement already satisfied: aiosqlite~=0.20 in ./venv/lib/python3.14/site-packages (from crawl4ai) (0.22.1)
+Requirement already satisfied: anyio>=4.0.0 in ./venv/lib/python3.14/site-packages (from crawl4ai) (4.12.1)
+INFO: pip is looking at multiple versions of crawl4ai to determine which version is compatible with other requirements. This could take a while.
+Collecting crawl4ai
+  Downloading crawl4ai-0.7.8-py3-none-any.whl.metadata (52 kB)
+  Downloading crawl4ai-0.7.7-py3-none-any.whl.metadata (48 kB)
+  Downloading crawl4ai-0.7.6-py3-none-any.whl.metadata (45 kB)
+  Downloading crawl4ai-0.7.5-py3-none-any.whl.metadata (41 kB)
+  Downloading crawl4ai-0.7.4-py3-none-any.whl.metadata (39 kB)
+  Downloading crawl4ai-0.7.3-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.7.2-py3-none-any.whl.metadata (38 kB)
+INFO: pip is still looking at multiple versions of crawl4ai to determine which version is compatible with other requirements. This could take a while.
+  Downloading crawl4ai-0.7.1-py3-none-any.whl.metadata (38 kB)
+  Downloading crawl4ai-0.7.0-py3-none-any.whl.metadata (38 kB)
+  Downloading crawl4ai-0.6.3-py3-none-any.whl.metadata (36 kB)
+  Downloading crawl4ai-0.6.2-py3-none-any.whl.metadata (36 kB)
+  Downloading crawl4ai-0.6.1-py3-none-any.whl.metadata (36 kB)
+INFO: This is taking longer than usual. You might need to provide the dependency resolver with stricter constraints to reduce runtime. See https://pip.pypa.io/warnings/backtracking for guidance. If you want to abort this run, press Ctrl + C.
+  Downloading crawl4ai-0.6.0-py3-none-any.whl.metadata (35 kB)
+  Downloading crawl4ai-0.5.0.post8-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0.post7-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0.post6-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0.post5-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0.post4-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0.post3-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0.post2-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0.post1-py3-none-any.whl.metadata (34 kB)
+  Downloading crawl4ai-0.5.0-py3-none-any.whl.metadata (34 kB)
+  Using cached Crawl4AI-0.4.248-py3-none-any.whl.metadata (29 kB)
+  Using cached Crawl4AI-0.4.247-py3-none-any.whl.metadata (25 kB)
+  Using cached Crawl4AI-0.4.246-py3-none-any.whl.metadata (25 kB)
+  Using cached Crawl4AI-0.4.245-py3-none-any.whl.metadata (25 kB)
+  Using cached Crawl4AI-0.4.244-py3-none-any.whl.metadata (25 kB)
+  Using cached Crawl4AI-0.4.243-py3-none-any.whl.metadata (25 kB)
+  Using cached Crawl4AI-0.4.242-py3-none-any.whl.metadata (25 kB)
+  Using cached Crawl4AI-0.4.241-py3-none-any.whl.metadata (25 kB)
+  Using cached Crawl4AI-0.4.24-py3-none-any.whl.metadata (29 kB)
+  Using cached Crawl4AI-0.4.23-py3-none-any.whl.metadata (30 kB)
+  Using cached Crawl4AI-0.4.22-py3-none-any.whl.metadata (30 kB)
+  Using cached Crawl4AI-0.4.21-py3-none-any.whl.metadata (30 kB)
+  Using cached Crawl4AI-0.4.1-py3-none-any.whl.metadata (30 kB)
+  Using cached Crawl4AI-0.4.0-py3-none-any.whl.metadata (29 kB)
+  Using cached Crawl4AI-0.3.746-py3-none-any.whl.metadata (28 kB)
+  Using cached Crawl4AI-0.3.745-py3-none-any.whl.metadata (26 kB)
+  Downloading Crawl4AI-0.3.744-py3-none-any.whl.metadata (26 kB)
+  Downloading Crawl4AI-0.3.743-py3-none-any.whl.metadata (24 kB)
+  Downloading Crawl4AI-0.3.742-py3-none-any.whl.metadata (24 kB)
+  Downloading Crawl4AI-0.3.741-py3-none-any.whl.metadata (24 kB)
+  Downloading Crawl4AI-0.3.731-py3-none-any.whl.metadata (22 kB)
+  Downloading Crawl4AI-0.3.74-py3-none-any.whl.metadata (24 kB)
+  Downloading Crawl4AI-0.3.73-py3-none-any.whl.metadata (21 kB)
+  Downloading Crawl4AI-0.3.72-py3-none-any.whl.metadata (17 kB)
+Collecting aiosqlite==0.20.0 (from crawl4ai)
+  Downloading aiosqlite-0.20.0-py3-none-any.whl.metadata (4.3 kB)
+Collecting crawl4ai
+  Downloading Crawl4AI-0.3.71-py3-none-any.whl.metadata (17 kB)
+  Downloading Crawl4AI-0.3.8-py3-none-any.whl.metadata (17 kB)
+  Downloading Crawl4AI-0.3.7-py3-none-any.whl.metadata (17 kB)
+  Downloading Crawl4AI-0.3.6-py3-none-any.whl.metadata (16 kB)
+  Downloading Crawl4AI-0.3.5-py3-none-any.whl.metadata (16 kB)
+  Downloading Crawl4AI-0.3.4-py3-none-any.whl.metadata (16 kB)
+  Downloading Crawl4AI-0.3.3-py3-none-any.whl.metadata (16 kB)
+  Downloading Crawl4AI-0.3.2-py3-none-any.whl.metadata (16 kB)
+  Downloading Crawl4AI-0.3.1-py3-none-any.whl.metadata (20 kB)
+Collecting aiohappyeyeballs==2.4.0 (from crawl4ai)
+  Downloading aiohappyeyeballs-2.4.0-py3-none-any.whl.metadata (5.9 kB)
+Collecting crawl4ai
+  Downloading Crawl4AI-0.3.0-py3-none-any.whl.metadata (20 kB)
+
+The conflict is caused by:
+    crawl4ai 0.8.0 depends on lxml~=5.3
+    crawl4ai 0.7.8 depends on lxml~=5.3
+    crawl4ai 0.7.7 depends on lxml~=5.3
+    crawl4ai 0.7.6 depends on lxml~=5.3
+    crawl4ai 0.7.5 depends on lxml~=5.3
+    crawl4ai 0.7.4 depends on lxml~=5.3
+    crawl4ai 0.7.3 depends on lxml~=5.3
+    crawl4ai 0.7.2 depends on lxml~=5.3
+    crawl4ai 0.7.1 depends on lxml~=5.3
+    crawl4ai 0.7.0 depends on lxml~=5.3
+    crawl4ai 0.6.3 depends on lxml~=5.3
+    crawl4ai 0.6.2 depends on lxml~=5.3
+    crawl4ai 0.6.1 depends on lxml~=5.3
+    crawl4ai 0.6.0 depends on lxml~=5.3
+    crawl4ai 0.5.0.post8 depends on lxml~=5.3
+    crawl4ai 0.5.0.post7 depends on lxml~=5.3
+    crawl4ai 0.5.0.post6 depends on lxml~=5.3
+    crawl4ai 0.5.0.post5 depends on lxml~=5.3
+    crawl4ai 0.5.0.post4 depends on lxml~=5.3
+    crawl4ai 0.5.0.post3 depends on lxml~=5.3
+    crawl4ai 0.5.0.post2 depends on lxml~=5.3
+    crawl4ai 0.5.0.post1 depends on lxml~=5.3
+    crawl4ai 0.5.0 depends on lxml~=5.3
+    crawl4ai 0.4.248 depends on lxml~=5.3
+    crawl4ai 0.4.247 depends on lxml~=5.3
+    crawl4ai 0.4.246 depends on lxml~=5.3
+    crawl4ai 0.4.245 depends on lxml~=5.3
+    crawl4ai 0.4.244 depends on lxml~=5.3
+    crawl4ai 0.4.243 depends on lxml~=5.3
+    crawl4ai 0.4.242 depends on lxml~=5.3
+    crawl4ai 0.4.241 depends on lxml~=5.3
+    crawl4ai 0.4.24 depends on lxml~=5.3
+    crawl4ai 0.4.23 depends on lxml~=5.3
+    crawl4ai 0.4.22 depends on lxml~=5.3
+    crawl4ai 0.4.21 depends on lxml~=5.3
+    crawl4ai 0.4.1 depends on lxml~=5.3
+    crawl4ai 0.4.0 depends on lxml~=5.3
+    crawl4ai 0.3.746 depends on lxml~=5.3
+    crawl4ai 0.3.745 depends on html2text~=2024.2
+    crawl4ai 0.3.744 depends on html2text~=2024.2
+    crawl4ai 0.3.743 depends on html2text~=2024.2
+    crawl4ai 0.3.742 depends on html2text~=2024.2
+    crawl4ai 0.3.741 depends on html2text~=2024.2
+    crawl4ai 0.3.731 depends on html2text~=2024.2
+    crawl4ai 0.3.74 depends on html2text~=2024.2
+    crawl4ai 0.3.73 depends on html2text~=2024.2
+    crawl4ai 0.3.72 depends on html2text==2024.2.26
+    crawl4ai 0.3.71 depends on html2text==2024.2.26
+    crawl4ai 0.3.8 depends on html2text==2024.2.26
+    crawl4ai 0.3.7 depends on html2text==2024.2.26
+    crawl4ai 0.3.6 depends on html2text==2024.2.26
+    crawl4ai 0.3.5 depends on html2text==2024.2.26
+    crawl4ai 0.3.4 depends on html2text==2024.2.26
+    crawl4ai 0.3.3 depends on html2text==2024.2.26
+    crawl4ai 0.3.2 depends on html2text==2024.2.26
+    crawl4ai 0.3.1 depends on aiohttp==3.10.5
+    crawl4ai 0.3.0 depends on aiohttp==3.10.5
+
+Additionally, some packages in these conflicts have no matching distributions available for your environment:
+    aiohttp
+    html2text
+    lxml
+
+To fix this you could try to:
+1. loosen the range of package versions you've specified
+2. remove package versions to allow pip to attempt to solve the dependency conflict
+

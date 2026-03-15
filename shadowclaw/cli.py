@@ -367,8 +367,14 @@ def _display_tools_table(agent: Agent):
         func = schema.get("function", {})
         name = func.get("name", "unknown")
         desc = func.get("description", "No description")
-        cat = tool_to_cat.get(name, "Other")
-        all_tools.append((cat, name, desc))
+        cat = tool_to_cat.get(name, "External/MCP")
+        
+        # Clean up description (truncate and remove newlines)
+        clean_desc = desc.split("\n")[0].strip()
+        if len(clean_desc) > 80:
+            clean_desc = clean_desc[:77] + "..."
+            
+        all_tools.append((cat, name, clean_desc))
 
     # Sort by category then name
     all_tools.sort(key=lambda x: (x[0], x[1]))
@@ -381,6 +387,7 @@ def _display_tools_table(agent: Agent):
         last_cat = cat
 
     console.print(table)
+    console.print(f"\n  [dim]💡 Pro-tip: Total {len(all_tools)} tools active from local system + HexStrike AI + Kali MCP.[/dim]")
 
 
 if __name__ == "__main__":

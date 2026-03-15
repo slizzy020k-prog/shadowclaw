@@ -44,6 +44,14 @@ class ToolRegistry:
         self._schemas.extend(schemas)
         self._handlers.update(handlers)
 
+    def register_external_tool(self, schema: dict, handler: Callable):
+        """Register a single external tool (e.g. from MCP)."""
+        name = schema.get("function", {}).get("name")
+        if not name:
+            return
+        self._schemas.append(schema)
+        self._handlers[name] = handler
+
     def set_context(self, **kwargs):
         """Set shared context that gets passed to all tool handlers."""
         self._context.update(kwargs)

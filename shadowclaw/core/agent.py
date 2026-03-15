@@ -4,6 +4,7 @@ import logging
 import uuid
 from typing import Any, Optional
 from datetime import datetime
+from functools import partial
 
 from rich.console import Console
 from rich.markdown import Markdown
@@ -138,6 +139,17 @@ class Agent:
             agent=self,
         )
 
+        # ── Sync MCP Tools ──
+        self.sync_mcp_tools()
+
+        # ── Initialize System dependencies ──
+        try:
+            from shadowclaw.core.sys_check import run_system_warmup
+            project_root = Path(__file__).parent.parent.parent
+            run_system_warmup(project_root)
+        except Exception as e:
+            logger.warning(f"System warmup skipped or failed: {e}")
+
         # ── Build MCP info ──
         self._mcp_info = self._build_mcp_info()
 
@@ -207,6 +219,46 @@ class Agent:
             status = "✓ enabled" if s["enabled"] else "✗ disabled"
             lines.append(f"  • {s['name']} ({s['display_name']}): {s['description']} [{status}]")
         return "\n".join(lines)
+
+    def sync_mcp_tools(self):
+        """Fetch tools from all enabled MCP servers and register them."""
+        logger.info("Syncing MCP tools from enabled servers...")
+        servers = self.mcp_manager.get_available_servers()
+        for s in servers:
+            if not s["enabled"]:
+                continue
+            
+            server_name = s["name"]
+            try:
+                # Get tools from this server
+                # We get them directly from manager to have structured objects
+                mcp_tools_raw = self.mcp_manager.list_tools(server_name)
+                
+                for tool in mcp_tools_raw:
+                    tool_name = tool["name"]
+                    # Create a schema
+                    schema = {
+                        "type": "function",
+                        "function": {
+                            "name": tool_name,
+                            "description": tool["description"],
+                            "parameters": tool["parameters"]
+                        }
+                    }
+                    
+                    # Create a handler that pipes to mcp_call_tool
+                    from shadowclaw.tools.mcp_client import mcp_call_tool
+                    
+                    def create_handler(s_name, t_name):
+                        def handler(**args):
+                            return mcp_call_tool(server_name=s_name, tool_name=t_name, arguments=args)
+                        return handler
+                    
+                    self.tools.register_external_tool(schema, create_handler(server_name, tool_name))
+                
+                logger.info(f"  ✓ Synchronized {len(mcp_tools_raw)} tools from {server_name}")
+            except Exception as e:
+                logger.error(f"  ✗ Failed to sync tools from {server_name}: {e}")
 
     def _build_messages(self, user_input: str) -> list[dict[str, Any]]:
         """Build the full message list with system prompt, RAG context, and history."""
