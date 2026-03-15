@@ -213,29 +213,61 @@ def list_directory(path: str, recursive: bool = False, **kwargs) -> str:
     return header + "\n" + "\n".join(entries) if entries else f"{header}\n  (empty)"
 
 
-def search_files(pattern: str, path: str, file_pattern: str = None, case_insensitive: bool = True, **kwargs) -> str:
-    """Search for pattern in files using grep."""
+def search_files(pattern: str, path: str, file_pattern: str | None = None, case_insensitive: bool = True, **kwargs) -> str:
+    """Search for pattern in files using pure Python (cross-platform)."""
     p = Path(path).expanduser().resolve()
-    cmd = ["grep", "-rn"]
-    if case_insensitive:
-        cmd.append("-i")
-    if file_pattern:
-        cmd.extend(["--include", file_pattern])
-    cmd.extend(["--", pattern, str(p)])
+    if not p.exists():
+        return f"Error: Path not found: {p}"
 
+    flags = re.IGNORECASE if case_insensitive else 0
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        output = result.stdout.strip()
-        if not output:
-            return f"No matches found for '{pattern}' in {p}"
-        lines = output.split("\n")
-        if len(lines) > 50:
-            return "\n".join(lines[:50]) + f"\n... ({len(lines) - 50} more matches)"
-        return output
-    except subprocess.TimeoutExpired:
-        return "Error: Search timed out after 30 seconds"
-    except Exception as e:
-        return f"Error searching: {e}"
+        regex = re.compile(pattern, flags)
+    except re.error as e:
+        return f"Error: Invalid regex pattern: {e}"
+
+    if file_pattern:
+        files = list(p.rglob(file_pattern))
+    elif p.is_file():
+        files = [p]
+    else:
+        # Search all common text files if no pattern
+        files = [f for f in p.rglob("*") if f.is_file()]
+
+    results = []
+    match_count = 0
+    
+    # Heuristic to skip binaries
+    def is_binary(file_path):
+        try:
+            with open(file_path, 'tr') as check_file:
+                check_file.read(1024)
+                return False
+        except Exception:
+            return True
+
+    for f in files:
+        if is_binary(f): continue
+        try:
+            with open(f, "r", encoding="utf-8", errors="ignore") as file_obj:
+                for i, line in enumerate(file_obj):
+                    if regex.search(line):
+                        rel_path = f.relative_to(p) if p.is_dir() else f.name
+                        results.append(f"{rel_path}:{i+1}:{line.strip()}")
+                        match_count += 1
+                        if match_count >= 50:
+                            break
+        except Exception:
+             continue
+        if match_count >= 50:
+            break
+
+    if not results:
+         return f"No matches found for '{pattern}' in {p}"
+         
+    output = "\n".join(results)
+    if match_count >= 50:
+        output += "\n... (Reached limit of 50 matches)"
+    return output
 
 
 def find_files(pattern: str, path: str, **kwargs) -> str:

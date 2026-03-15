@@ -18,14 +18,26 @@ def scrub_evidence(level: str = "standard") -> str:
     cleaned_items = []
     
     try:
-        # 1. Clear current bash history for the user
-        subprocess.run(["history", "-c"], capture_output=True, shell=True)
-        # Clear the history file
-        hist_file = Path("~/.bash_history").expanduser()
-        if hist_file.exists():
-            with open(hist_file, "w") as f:
-                f.write("")
-            cleaned_items.append("~/.bash_history")
+        # 1. Clear command history based on OS
+        if os.name == "nt":
+            # Windows PowerShell history
+            subprocess.run(["powershell", "-Command", "Clear-History"], capture_output=True)
+            # Find PS history file and clear it
+            appdata = os.environ.get("APPDATA", "")
+            if appdata:
+                ps_hist = Path(appdata) / "Microsoft" / "Windows" / "PowerShell" / "PSReadLine" / "ConsoleHost_history.txt"
+                if ps_hist.exists():
+                    with open(ps_hist, "w") as f:
+                        f.write("")
+                    cleaned_items.append("PowerShell History")
+        else:
+            # Linux/Mac bash history
+            subprocess.run(["history", "-c"], capture_output=True, shell=True)
+            hist_file = Path("~/.bash_history").expanduser()
+            if hist_file.exists():
+                with open(hist_file, "w") as f:
+                    f.write("")
+                cleaned_items.append("~/.bash_history")
 
         # 2. Clean shadowclaw temporary workspace if it exists
         workspace = Path("~/shadowclaw_workspace").expanduser()
