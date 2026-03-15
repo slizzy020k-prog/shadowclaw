@@ -44,6 +44,10 @@ class Config:
         return os.getenv("OPENROUTER_API_KEY", "")
 
     @property
+    def mistral_api_key(self) -> str:
+        return os.getenv("MISTRAL_API_KEY", "")
+
+    @property
     def data_dir(self) -> Path:
         raw = os.getenv("SHADOWCLAW_DATA_DIR", "~/.shadowclaw")
         return Path(raw).expanduser()

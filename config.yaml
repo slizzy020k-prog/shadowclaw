@@ -72,6 +72,8 @@ llm:
     - "nvidia/nemotron-nano-9b-v2:free"
     - "stepfun/step-3.5-flash:free"
     - "mistralai/mistral-small-3.1-24b-instruct:free"
+    - "mistralai/mistral-7b-instruct:free"
+    - "mistralai/pixtral-12b:free"
     - "arcee-ai/trinity-large-preview:free"
     - "arcee-ai/trinity-mini:free"
     - "z-ai/glm-4.5-air:free"
