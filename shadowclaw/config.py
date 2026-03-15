@@ -56,6 +56,10 @@ class Config:
         return os.getenv("XAI_API_KEY", "")
 
     @property
+    def nvidia_api_key(self) -> str:
+        return os.getenv("NVIDIA_API_KEY", "")
+
+    @property
     def data_dir(self) -> Path:
         raw = os.getenv("SHADOWCLAW_DATA_DIR", "~/.shadowclaw")
         return Path(raw).expanduser()
