@@ -259,7 +259,7 @@ class Agent:
                     def create_handler(s_name, t_name):
                         def handler(**args):
                             # Filter out internal context objects that aren't JSON serializable
-                            context_keys = ["rag_pipeline", "sqlite_store", "agent", "config", "session_id", "safe_commands", "require_approval"]
+                            context_keys = ["rag_pipeline", "sqlite_store", "agent", "config", "session_id", "safe_commands", "require_approval", "ollama_router"]
                             tool_args = {k: v for k, v in args.items() if k not in context_keys}
                             return mcp_call_tool(server_name=s_name, tool_name=t_name, arguments=tool_args)
                         return handler
