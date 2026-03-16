@@ -365,6 +365,7 @@ class Agent:
         fast_path_tools = {
             "list_skills": ["/skills", "list_skills", "list_skills()", "list skills", "list the skills", "show skills"],
             "mcp_list_tools": ["/mcp_tools", "mcp_list_tools", "mcp_list_tools()", "list mcp tools", "show mcp tools", "mcp tools"],
+            "list_tools": ["/tools", "list_tools", "list_tools()", "list tools", "show tools", "tool_registry"],
             "check_node_status": ["/nodes", "check_node_status", "check_node_status()", "check node status", "node status"],
             "sync_arsenal_tools": ["/sync", "sync_arsenal_tools", "sync_arsenal_tools()", "sync arsenal", "update tools"]
         }
