@@ -9,15 +9,21 @@ logger = logging.getLogger("shadowclaw.llm")
 # GPT models average 3.5-4, but offensive payloads are denser.
 CHARS_PER_TOKEN = 2.0
 
-# Default context limits for common free models
+# Default context limits for common models
 MODEL_CONTEXT_LIMITS = {
     "default": 16384,
     "qwen/qwen3-coder:free": 32768,
-    "nvidia/nemotron-nano-9b-v2:free": 8192,
-    "deepseek/deepseek-chat-v3-0324:free": 32768,
-    "nu11secur1ty": 8192,  # Typical local model limit
+    "nvidia/nemotron-3-super-120b": 128000,
+    "meta-llama/llama-3.3-70b": 128000,
+    "google/gemini": 32768,        # Conservative for free-tier gems
+    "arcee-ai/trinity": 16384,
+    "step-3.5": 32768,
+    "nu11secur1ty": 8192,
     "qwen3.5-uncensored": 32768,
 }
+
+# The number of tokens to reserve for the LLM's response
+GENERATION_RESERVE = 3072
 
 
 try:
@@ -51,16 +57,16 @@ def count_message_tokens(messages: list[dict[str, Any]]) -> int:
         # Tool calls add extra tokens
         tool_calls = msg.get("tool_calls", [])
         for tc in tool_calls:
-            func = tc.get("function", {})
-            total += estimate_tokens(func.get("name", ""))
-            
-            # Extract arguments handle both dict and string
-            args = func.get("arguments", "")
-            if isinstance(args, str):
-                total += estimate_tokens(args)
-            elif isinstance(args, dict):
-                import json
-                total += estimate_tokens(json.dumps(args))
+            # Handle both list of dicts and raw strings if needed
+            if isinstance(tc, dict):
+                func = tc.get("function", {})
+                total += estimate_tokens(func.get("name", ""))
+                args = func.get("arguments", "")
+                if isinstance(args, str):
+                    total += estimate_tokens(args)
+                elif isinstance(args, dict):
+                    import json
+                    total += estimate_tokens(json.dumps(args))
     return total
 
 
@@ -80,36 +86,26 @@ def trim_messages(
     messages: list[dict[str, Any]],
     max_tokens: int,
     preserve_system: bool = True,
-    preserve_last_n: int = 4,
+    preserve_last_n: int = 6,
 ) -> list[dict[str, Any]]:
     """
     Trim message history to fit within a token budget.
-    
-    Strategy:
-    - Always keep the system prompt (first message)
-    - Always keep the last N messages (recent context)
-    - Drop oldest user/assistant turns from the middle
-    
-    Args:
-        messages: Full message list
-        max_tokens: Maximum token budget
-        preserve_system: Keep the system message
-        preserve_last_n: Number of recent messages to always keep
-    
-    Returns:
-        Trimmed message list that fits within budget
     """
+    # ── Safety Check: Leave room for response ──
+    budget = max_tokens - GENERATION_RESERVE
+    if budget < 2048:
+        budget = 2048 # Absolute minimum to avoid starvation
+        
     current_tokens = count_message_tokens(messages)
     
-    if current_tokens <= max_tokens:
-        return messages  # No trimming needed
+    if current_tokens <= budget:
+        return messages
     
     logger.warning(
-        f"Token budget exceeded: {current_tokens}/{max_tokens}. "
-        f"Trimming {len(messages)} messages..."
+        f"Token budget exceeded: {current_tokens}/{budget} (Limit: {max_tokens}). "
+        f"Trimming session history..."
     )
     
-    # Split into: [system] + [droppable middle] + [preserved tail]
     system_msgs = []
     if preserve_system and messages and messages[0].get("role") == "system":
         system_msgs = [messages[0]]
@@ -117,20 +113,15 @@ def trim_messages(
     else:
         remaining = list(messages)
     
-    # Preserve the last N messages
     if len(remaining) <= preserve_last_n:
-        # Can't trim further, just return what we have
         return system_msgs + remaining
     
     tail = remaining[-preserve_last_n:]
     middle = remaining[:-preserve_last_n]
     
-    # Drop messages from the middle (oldest first) until we fit
-    while middle and count_message_tokens(system_msgs + middle + tail) > max_tokens:
-        dropped = middle.pop(0)
-        logger.debug(f"Dropped {dropped.get('role', '?')} message ({estimate_tokens(dropped.get('content', ''))} tokens)")
+    while middle and count_message_tokens(system_msgs + middle + tail) > budget:
+        middle.pop(0)
     
     result = system_msgs + middle + tail
-    final_tokens = count_message_tokens(result)
-    logger.info(f"Trimmed to {len(result)} messages ({final_tokens} tokens)")
+    logger.info(f"Trimmed to {len(result)} messages ({count_message_tokens(result)} tokens)")
     return result

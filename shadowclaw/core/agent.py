@@ -60,6 +60,10 @@ class Agent:
             "phish": 0.0,
             "stealth": 0.0
         }
+        
+        # Guard against infinite loops
+        self.tool_history: list[dict[str, Any]] = []
+
 
         # ── Initialize LLM ──
         self.use_ollama = False
@@ -295,7 +299,7 @@ class Agent:
             tools_summary=self.tools.get_tools_summary(),
             rag_context=rag_context,
             tactical_lessons=tactical_lessons,
-            session_info=f"Session ID: {self.session_id}",
+            session_info=f"Session ID: {self.session_id} | Working Directory: {Path.cwd()}",
             mcp_servers_info=self._mcp_info,
         )
 
@@ -580,6 +584,18 @@ class Agent:
                     tool_call_id=tool_id,
                 )
                 
+                # ── Loop Guard Logic ──
+                # Track last 3 tool calls
+                call_fingerprint = {"name": tool_name, "args": tool_args, "result": result[:200]}
+                self.tool_history.append(call_fingerprint)
+                if len(self.tool_history) > 3:
+                    self.tool_history.pop(0)
+
+                # Check for triple repetition
+                if len(self.tool_history) == 3 and all(h == self.tool_history[0] for h in self.tool_history):
+                    logger.warning(f"🛑 REPETITIVE LOOP DETECTED: {tool_name} run 3 times with same result. Breaking...")
+                    return f"⚠️  ShadowClaw reached a logic loop while running `{tool_name}`. I have halted execution to prevent token waste. Original result: {result[:50]}..."
+
                 # Log to RL Tracker
                 reward = 1.0 if not "Error" in result else 0.0
                 self.rl.log_step(self.session_id, state=user_input, action={"tool": tool_name, "args": tool_args}, reward=reward)

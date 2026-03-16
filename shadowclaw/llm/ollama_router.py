@@ -85,13 +85,14 @@ class OllamaRouter:
     def classify(self, user_input: str) -> str:
         """Classify a user message as 'general' or 'redteam'.
 
-        Returns:
-            'redteam' if the input contains any red-team keywords,
-            'general' otherwise.
+        Uses word boundaries to prevent false positives (e.g., 'rat' in 'operations').
         """
+        import re
         text_lower = user_input.lower()
         for keyword in self.redteam_keywords:
-            if keyword in text_lower:
+            # Use \b for word boundaries
+            pattern = rf"\b{re.escape(keyword.lower())}\b"
+            if re.search(pattern, text_lower):
                 logger.info(f"🎯 Red-team keyword detected: '{keyword}'")
                 return "redteam"
         return "general"
