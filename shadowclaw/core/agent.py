@@ -358,42 +358,64 @@ class Agent:
         max_iter = self.config.max_iterations
 
         # ─── FAST-PATH ATOMIC COMMANDS ───
-        # Bypass the entire planning/thinking loop for simple direct requests
+        # Bypass the planning/thinking loop for simple direct requests
         lower_input = user_input.strip().lower()
         
-        # 1. Native Tool Listing & Status Bypasses
-        fast_path_tools = {
-            "list_skills": ["/skills", "list_skills", "list_skills()", "list skills", "list the skills", "show skills"],
-            "mcp_list_tools": ["/mcp_tools", "mcp_list_tools", "mcp_list_tools()", "list mcp tools", "show mcp tools", "mcp tools"],
-            "list_tools": ["/tools", "list_tools", "list_tools()", "list tools", "show tools", "tool_registry"],
-            "check_node_status": ["/nodes", "check_node_status", "check_node_status()", "check node status", "node status"],
-            "sync_arsenal_tools": ["/sync", "sync_arsenal_tools", "sync_arsenal_tools()", "sync arsenal", "update tools"]
-        }
+        # 1. Dynamic Zero-Arg Tool Bypass
+        # If the user exactly typed a loaded tool name that requires 0 arguments, run it immediately.
+        matched_0_arg_tool = None
+        for schema in self.tools.schemas:
+            func = schema.get("function", {})
+            t_name = func.get("name", "")
+            
+            # Check if input matches tool name or basic conversational wrappers (e.g. "show <tool>")
+            if t_name and lower_input in [t_name, t_name.replace("_", " "), f"{t_name}()", f"show {t_name.replace('_', ' ')}"]:
+                # Check if it requires arguments
+                required_args = func.get("parameters", {}).get("required", [])
+                if len(required_args) == 0:
+                    matched_0_arg_tool = t_name
+                    break
         
-        for tool_name, triggers in fast_path_tools.items():
-            if lower_input in triggers:
-                console.print(f"[technical]   ⚡ Fast-Path Execution Triggered ({tool_name})...[/technical]")
-                result = self.tools.execute(tool_name, {})
-                self.messages.append({"role": "assistant", "content": result})
-                self.sqlite.save_message(self.session_id, "assistant", result)
-                return result
+        # Also include a hard-coded map for common non-tool slash commands that might slip past CLI 
+        # (though they shouldn't with the new CLI alias mapping).
+        hardcoded_aliases = {
+            "list_skills": ["/skills", "list skills", "show skills"],
+            "list_tools": ["/tools", "list tools", "show tools", "tool_registry", "/mcp_tools", "mcp_list_tools()", "list mcp tools", "show mcp tools", "mcp tools"],
+            "check_node_status": ["/nodes", "check node status", "node status"],
+            "sync_arsenal_tools": ["/sync", "sync arsenal", "update tools"]
+        }
+        for t_name, aliases in hardcoded_aliases.items():
+            if lower_input in aliases:
+                matched_0_arg_tool = t_name
+                break
                 
+        if matched_0_arg_tool:
+            console.print(f"[technical]   ⚡ Fast-Path Execution Triggered ({matched_0_arg_tool})...[/technical]")
+            result = self.tools.execute(matched_0_arg_tool, {})
+            self.messages.append({"role": "assistant", "content": str(result)})
+            self.sqlite.save_message(self.session_id, "assistant", str(result))
+            return str(result)
+            
         # 2. Skill consulting bypass (prompts for argument if missing)
         if lower_input in ["/consult", "consult_skill", "consult_skill()", "use skill"]:
             return "Please provide a skill name (e.g., '/consult test-driven-development')"
 
-        # 3. Simple Shell Command Bypass
-        # If the user types a raw informational terminal command, execute it without building a complex plan.
-        basic_shell_cmds = ["ls", "pwd", "whoami", "date", "uname", "ip a", "ifconfig", "ping", "cat", "netstat", "ps"]
-        # Ensure it's not a conversational question containing the command
-        if not any(stop_word in lower_input for stop_word in ["how to", "what is", "can you", "please", "?"]):
-            # Check if it exactly matches or starts with the command followed by a space
-            if any(lower_input == cmd or lower_input.startswith(cmd + " ") for cmd in basic_shell_cmds):
-                console.print(f"[technical]   ⚡ Fast-Path Shell Execution Triggered: {user_input.strip()}[/technical]")
+        # 3. Hybrid AI-Shell Bypass (`shutil.which`)
+        # If the user types a raw terminal command, execute it natively without building a complex plan.
+        first_word = user_input.strip().split()[0] if user_input.strip() else ""
+        
+        import shutil
+        # Check if 1) It's a valid binary on the path, and 2) the user isn't asking a conversational question.
+        if first_word and shutil.which(first_word) is not None:
+            # Check for conversational markers that indicate a question *about* the command rather than execution
+            conversational_markers = ["how to", "what is", "can you", "please", "explain", "?", "help me"]
+            if not any(marker in lower_input for marker in conversational_markers):
+                console.print(f"[technical]   ⚡ Fast-Path Shell Execution Triggered: {first_word}[/technical]")
+                # Directly use the run_command tool handler
                 result = self.tools.execute("run_command", {"command": user_input.strip()})
-                self.messages.append({"role": "assistant", "content": result})
-                self.sqlite.save_message(self.session_id, "assistant", result)
-                return result
+                self.messages.append({"role": "assistant", "content": str(result)})
+                self.sqlite.save_message(self.session_id, "assistant", str(result))
+                return str(result)
 
         # ─── MANDATORY PLANNING PHASE (Stage: PLAN) ───
         if iteration == 0 and not autonomous:

@@ -201,9 +201,36 @@ def run_cli():
             
             user_input = action
 
+        # ─── Forgiving CLI Alias Translation ───
+        alias_map = {
+            "help": "/help",
+            "status": "/status",
+            "models": "/models",
+            "tools": "/tools",
+            "list tools": "/tools",
+            "show tools": "/tools",
+            "mcp": "/mcp",
+            "mcp tools": "/mcp",
+            "list mcp tools": "/mcp",
+            "skills": "/skills",
+            "list skills": "/skills",
+            "show skills": "/skills",
+            "clear": "/clear",
+            "exit": "/exit",
+            "quit": "/exit",
+            "ollama": "/ollama",
+            "ollama-status": "/ollama-status",
+            "redteam": "/redteam",
+            "general": "/general",
+            "auto": "/auto",
+            "openrouter": "/openrouter",
+            "provider": "/provider",
+        }
+        translated_input = alias_map.get(user_input.lower(), user_input)
+
         # Handle commands
-        if user_input.startswith("/"):
-            _handle_command(user_input, agent, config)
+        if translated_input.startswith("/"):
+            _handle_command(translated_input, agent, config)
             continue
 
         # Process through agent
