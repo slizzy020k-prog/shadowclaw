@@ -36,6 +36,28 @@ Direct access to the standard offensive suite via the **Pentest MCP** bridge.
 
 ---
 
+## 🏗️ Core Development Methodologies (Superpowers)
+ShadowClaw uses a library of 14+ specialized agentic workflows (Superpowers) located in `_agent/skills/`. Use the `/skills` command in the CLI to list them.
+
+| Methodology | Description |
+| :--- | :--- |
+| **test-driven-development** | Implement any feature or bugfix by writing tests first. |
+| **systematic-debugging** | Structured approach to root-cause analysis and fixing unexpected behavior. |
+| **writing-plans** | Comprehensive technical planning for multi-step tasks. |
+| **executing-plans** | Logic for executing complex implementation plans with review checkpoints. |
+| **subagent-driven-development** | Spawning parallel subagents to handle independent implementation tasks. |
+| **requesting-code-review** | Verifying major features meet requirements before completion. |
+| **receiving-code-review** | Rigorous processing and verification of reviewer feedback. |
+| **brainstorming** | Creative exploration of user intent and design before implementation. |
+| **dispatching-parallel-agents** | Handling 2+ independent tasks simultaneously without state conflict. |
+| **finishing-a-development-branch** | Structured options for merging, PR creation, or branch cleanup. |
+| **using-git-worktrees** | Isolated feature development using Git worktrees for safety. |
+| **using-superpowers** | Initial conversation protocol for identifying the best methodology. |
+| **verification-before-completion** | Running final verification commands before claiming success. |
+| **writing-skills** | Creating or refining new agentic methodologies. |
+
+---
+
 ## 🧠 Autonomous Intelligence Core
 
 ### 1. Hybrid Multi-Provider Routing
