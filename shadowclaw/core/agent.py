@@ -357,6 +357,23 @@ class Agent:
         iteration = 0
         max_iter = self.config.max_iterations
 
+        # ─── FAST-PATH ATOMIC COMMANDS ───
+        # Bypass the entire planning/thinking loop for simple direct requests
+        lower_input = user_input.strip().lower()
+        
+        # Skill listing bypass
+        fast_path_skills = ["/skills", "list_skills", "list_skills()", "list skills", "list the skills", "show skills"]
+        if lower_input in fast_path_skills:
+            console.print("[technical]   ⚡ Fast-Path Execution Triggered...[/technical]")
+            result = self.tools.execute("list_skills", {})
+            self.messages.append({"role": "assistant", "content": result})
+            self.sqlite.save_message(self.session_id, "assistant", result)
+            return result
+            
+        # Skill consulting bypass (prompts for argument if missing)
+        elif lower_input in ["/consult", "consult_skill", "consult_skill()"]:
+            return "Please provide a skill name (e.g., '/consult test-driven-development')"
+
         # ─── MANDATORY PLANNING PHASE (Stage: PLAN) ───
         if iteration == 0 and not autonomous:
             console.print("[technical]   🧠 Initiating Superpowers Planning Phase...[/technical]")
