@@ -41,7 +41,16 @@ class ToolRegistry:
             if name and name not in handlers:
                 logger.warning(f"Registration validation failed: Schema '{name}' has no corresponding handler.")
                 
-        self._schemas.extend(schemas)
+        # Deduplicate schemas: don't add if already present in _handlers or _schemas names
+        new_schemas = []
+        for s in schemas:
+            name = s.get("function", {}).get("name")
+            if name and name in self._handlers:
+                # Update existing schema if needed (or just skip to avoid duplicates)
+                continue
+            new_schemas.append(s)
+
+        self._schemas.extend(new_schemas)
         self._handlers.update(handlers)
 
     def register_external_tool(self, schema: dict, handler: Callable):
@@ -49,6 +58,12 @@ class ToolRegistry:
         name = schema.get("function", {}).get("name")
         if not name:
             return
+        
+        # Avoid duplicate registration
+        if name in self._handlers:
+            self._handlers[name] = handler # Update handler
+            return
+
         self._schemas.append(schema)
         self._handlers[name] = handler
 

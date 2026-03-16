@@ -150,14 +150,25 @@ class MCPServerManager:
 
     async def _list_tools_async(self, server_name: str) -> list[dict]:
         session = await self._connect(server_name)
-        result = await session.list_tools()
+        
         tools = []
-        for tool in result.tools:
-            tools.append({
-                "name": tool.name,
-                "description": tool.description or "",
-                "parameters": tool.inputSchema if hasattr(tool, "inputSchema") else {},
-            })
+        cursor = None
+        
+        while True:
+            result = await session.list_tools(cursor=cursor)
+            for tool in result.tools:
+                tools.append({
+                    "name": tool.name,
+                    "description": tool.description or "",
+                    "parameters": tool.inputSchema if hasattr(tool, "inputSchema") else {},
+                })
+            
+            if hasattr(result, "nextCursor") and result.nextCursor:
+                cursor = result.nextCursor
+                logger.info(f"  [MCP] Fetching next page of tools for {server_name}...")
+            else:
+                break
+                
         self._tools_cache[server_name] = tools
         return tools
 
