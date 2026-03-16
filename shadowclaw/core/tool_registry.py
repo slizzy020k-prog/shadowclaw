@@ -253,7 +253,22 @@ class ToolRegistry:
 
         def _run():
             try:
-                result = executable_handler(**merged_args)
+                # ── Robust Argument Filtering ──
+                # Only pass arguments that the handler actually accepts.
+                # This prevents crashes when tools aren't built to handle agent context.
+                import inspect
+                sig = inspect.signature(executable_handler)
+                has_kwargs = any(p.kind == p.VAR_KEYWORD for p in sig.parameters.values())
+                
+                if has_kwargs:
+                    filtered_args = merged_args
+                else:
+                    filtered_args = {
+                        k: v for k, v in merged_args.items() 
+                        if k in sig.parameters
+                    }
+                
+                result = executable_handler(**filtered_args)
                 return str(result) if result is not None else "(no output)"
             except Exception as e:
                 # 1. Detect missing tool failure

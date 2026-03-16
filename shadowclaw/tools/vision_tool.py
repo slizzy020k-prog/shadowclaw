@@ -25,7 +25,7 @@ def _get_screenshot():
         logger.error(f"Failed to load pyautogui or capture screen: {e}")
         raise ImportError("GUI dependencies (pyautogui/tkinter) missing. Please install python3-tk.")
 
-def capture_screen_and_analyze(prompt: str, model: str = "llama3.2-vision") -> str:
+def capture_screen_and_analyze(prompt: str, model: str = "llama3.2-vision", **kwargs) -> str:
     """
     Captures a full screenshot of the current display and analyzes it using a vision LLM via Ollama.
     
@@ -34,6 +34,11 @@ def capture_screen_and_analyze(prompt: str, model: str = "llama3.2-vision") -> s
         model: The vision-capable model to use (default: llama3.2-vision).
     """
     try:
+        config = Config()
+        # Use configured vision model if default is provided
+        if model == "llama3.2-vision":
+            model = config.get("ollama.vision_model", "llama3.2-vision")
+
         # 1. Capture screenshot
         logger.info("Capturing screen...")
         screenshot = _get_screenshot()
@@ -74,7 +79,7 @@ def capture_screen_and_analyze(prompt: str, model: str = "llama3.2-vision") -> s
         logger.error(f"Vision tool failed: {e}")
         return f"Vision operation failed: {e}"
 
-def describe_window(window_title_part: str, prompt: str, model: str = "llama3.2-vision") -> str:
+def describe_window(window_title_part: str, prompt: str, model: str = "llama3.2-vision", **kwargs) -> str:
     """
     Attempts to find a window by title, screenshot only that area, and analyze it.
     (Requires an X11/Wayland environment where window geometry can be queried).
