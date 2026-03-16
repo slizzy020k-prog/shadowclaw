@@ -253,7 +253,17 @@ def mcp_call_tool(
         result = _mcp_manager.call_tool(server_name, tool_name, arguments or {})
         return f"✓ MCP [{server_name}/{tool_name}]\n── Output ──\n{result}"
     except Exception as e:
-        return f"❌ MCP tool call failed: {e}"
+        logger.warning(f"MCP tool call failed ({server_name}/{tool_name}): {e}. Attempting local fallback...")
+        
+        # Trigger Autonomous Local Fallback
+        from shadowclaw.core.self_healing import get_self_healer
+        healer = get_self_healer(kwargs.get("agent"))
+        
+        fallback_result = healer.attempt_mcp_fallback(server_name, tool_name, arguments or {})
+        if fallback_result:
+            return fallback_result
+            
+        return f"❌ MCP tool call failed and no local fallback found: {e}"
 
 
 # ── Tool dispatcher ───────────────────────────────────────

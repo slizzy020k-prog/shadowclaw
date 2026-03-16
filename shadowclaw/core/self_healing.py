@@ -6,12 +6,28 @@ import logging
 import subprocess
 from pathlib import Path
 from datetime import datetime
+from shlex import quote as shlex_quote
 
 logger = logging.getLogger("shadowclaw.core")
 
 class SelfHealer:
     """Manages autonomous system repair and maintenance across platforms."""
 
+    # Mapping of MCP tools to local CLI equivalents
+    MCP_LOCAL_MAP = {
+        "nmapScan": "nmap",
+        "nmap_scan": "nmap",
+        "subfinderEnum": "subfinder",
+        "subfinder_enum": "subfinder",
+        "dirbusterScan": "dirb",
+        "gobusterScan": "gobuster",
+        "niktoScan": "nikto",
+        "amassEnum": "amass",
+        "nucleiScan": "nuclei",
+        "sqlmapScan": "sqlmap",
+        "httpxEnum": "httpx",
+        "ffufScan": "ffuf",
+    }
     def __init__(self, agent=None):
         self.agent = agent
         self.os_type = sys.platform  # 'linux' or 'win32'
@@ -132,6 +148,67 @@ class SelfHealer:
             self.log_event("Docker health check completed.")
         except Exception as e:
             self.log_event(f"Maintenance Docker check failed: {e}", "ERROR")
+
+    def attempt_mcp_fallback(self, server_name: str, tool_name: str, arguments: dict) -> str | None:
+        """Fallback when MCP fails: identify local tool, install if needed, and run."""
+        cmd_base = self.MCP_LOCAL_MAP.get(tool_name)
+        if not cmd_base:
+            # Try to guess if simple enough
+            if "_" in tool_name:
+                cmd_base = tool_name.split("_")[0]
+            else:
+                return None # Cannot identify local equivalent
+
+        self.log_event(f"MCP Fallback: Identified local equivalent for '{tool_name}' -> '{cmd_base}'")
+        
+        # 1. Ensure it is installed
+        if not self.heal_missing_tool(cmd_base):
+            # Check if command-v works anyway
+            try:
+                subprocess.run(["command", "-v", cmd_base], check=True, capture_output=True, shell=True)
+            except Exception:
+                return f"Error: Local fallback failed. Could not find or install '{cmd_base}'."
+
+        # 2. Construct CLI command string
+        cli_command = self._construct_cli_cmd(cmd_base, arguments)
+        self.log_event(f"MCP Fallback: Executing locals: {cli_command}")
+
+        # 3. Execute with sudo (offensive tools usually need it)
+        try:
+            # We use the same sudo non-interactive logic
+            full_cmd = f"sudo --non-interactive {cli_command}"
+            result = subprocess.run(full_cmd, shell=True, capture_output=True, text=True, timeout=300)
+            
+            output = result.stdout
+            if result.stderr:
+                output += f"\n[stderr]\n{result.stderr}"
+            
+            return f"⚠️  MCP failed. Executed local fallback: {full_cmd}\n── Output ──\n{output}"
+        except Exception as e:
+            return f"Error: Local fallback execution failed for '{cmd_base}': {e}"
+
+    def _construct_cli_cmd(self, cmd_base: str, args: dict) -> str:
+        """Heuristic to build CLI command from JSON arguments."""
+        parts = [cmd_base]
+        
+        # Common targets first
+        target = args.get("target") or args.get("domain") or args.get("url") or args.get("host")
+        if target:
+            parts.append(str(target))
+
+        # Add other flags
+        for key, val in args.items():
+            if key in ["target", "domain", "url", "host"]:
+                continue
+            
+            # Simple heuristic for flag naming
+            flag = f"--{key.replace('_', '-')}"
+            if isinstance(val, bool) and val:
+                parts.append(flag)
+            elif val is not None:
+                parts.append(f"{flag} {shlex_quote(str(val))}")
+        
+        return " ".join(parts)
 
     def reset_mcp_environment(self, server_name: str):
         """Reset a specific MCP server if it hangs."""
