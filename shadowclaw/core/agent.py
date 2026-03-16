@@ -294,15 +294,15 @@ class Agent:
             logger.debug(f"Memory/Tactical retrieval skipped: {e}")
 
         # Build system prompt
+        summary = self.tools.get_tools_summary()
         system_prompt = build_system_prompt(
             agent_name=self.config.agent.get("name", "ShadowClaw"),
-            tools_summary=self.tools.get_tools_summary(),
+            tools_summary=summary,
             rag_context=rag_context,
             tactical_lessons=tactical_lessons,
             session_info=f"Session ID: {self.session_id} | Working Directory: {Path.cwd()}",
             mcp_servers_info=self._mcp_info,
         )
-
         # System message + conversation history + new user message
         messages = [{"role": "system", "content": system_prompt}]
         messages.extend(self.messages)
@@ -356,6 +356,22 @@ class Agent:
         # ─── ITERATION LOOP ───
         iteration = 0
         max_iter = self.config.max_iterations
+
+        # ─── MANDATORY PLANNING PHASE (Stage: PLAN) ───
+        if iteration == 0 and not autonomous:
+            console.print("[technical]   🧠 Initiating Superpowers Planning Phase...[/technical]")
+            # Automatically consult the 'writing-plans' skill or equivalent strategy
+            plan_prompt = (
+                f"OBJECTIVE: {user_input}\n\n"
+                "SYSTEM: You must now generate a technical implementation plan. "
+                "Consult the 'writing-plans' Superpower methodology if needed. "
+                "Break this down into sub-tasks and identify if a SWARM (multi-agent) or SOLO approach is better."
+            )
+            # Use process_raw to get a quick plan without launching tool loops yet
+            plan = self.process_raw(plan_prompt)
+            console.print(Panel(plan, title="[hacker]TACTICAL_PLAN[/]", border_style="blue"))
+            # Inject this plan into the message history so subsequent turns follow it
+            self.messages.append({"role": "system", "content": f"CURRENT_PLAN: {plan}"})
 
         while iteration < max_iter:
             iteration += 1
@@ -528,6 +544,11 @@ class Agent:
                 except Exception as e:
                     logger.debug(f"RAG storage skipped: {e}")
 
+                # ─── POST-TASK REFLECTION (Stage: LEARN) ───
+                if not autonomous:
+                    console.print("[technical]   🔍 Summarizing findings and distilling tactical lessons...[/technical]")
+                    self.reflect(limit_sessions=1) # Fast reflection on current session
+                    
                 self.rl.end_episode(self.session_id, final_reward=1.0)
                 return final_response
 
@@ -593,9 +614,20 @@ class Agent:
 
                 # Check for triple repetition
                 if len(self.tool_history) == 3 and all(h == self.tool_history[0] for h in self.tool_history):
-                    logger.warning(f"🛑 REPETITIVE LOOP DETECTED: {tool_name} run 3 times with same result. Breaking...")
-                    return f"⚠️  ShadowClaw reached a logic loop while running `{tool_name}`. I have halted execution to prevent token waste. Original result: {result[:50]}..."
-
+                    logger.warning(f"🛑 REPETITIVE LOOP DETECTED: {tool_name} run 3 times. Triggering pivot...")
+                    pivot_msg = {
+                        "role": "system",
+                        "content": (
+                            f"🛑 STRATEGY FAILURE DETECTED: You have called `{tool_name}` 3 times with the same result. "
+                            "You are currently in a logic loop. You MUST now pivot to an entirely different strategy, "
+                            "try different parameters, or use a different tool. Do NOT repeat the same call again."
+                        )
+                    }
+                    self.messages.append(pivot_msg)
+                    all_messages.append(pivot_msg)
+                    # Clear history to allow the new strategy to prove itself
+                    self.tool_history.clear()
+                    
                 # Log to RL Tracker
                 reward = 1.0 if not "Error" in result else 0.0
                 self.rl.log_step(self.session_id, state=user_input, action={"tool": tool_name, "args": tool_args}, reward=reward)

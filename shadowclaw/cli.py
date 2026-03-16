@@ -331,7 +331,6 @@ def _handle_command(cmd: str, agent: Agent, config: Config):
         if not skills_dir.exists():
             console.print("[error]Skills library not found at _agent/skills/[/error]")
         else:
-            from rich.table import Table
             table = Table(title="[hacker]SUPERPOWERS_METHODOLOGIES[/]", border_style="bright_magenta")
             table.add_column("Skill", style="technical")
             table.add_column("Status", style="hacker")
