@@ -33,7 +33,7 @@ def build_tool_schema(
 def parse_tool_calls(response: dict[str, Any]) -> list[dict[str, Any]]:
     """
     Parse tool calls from an LLM response into a clean list.
-    Returns list of: {id, name, arguments (parsed dict)}
+    Handles truncated JSON from the model.
     """
     raw_calls = response.get("tool_calls")
     if not raw_calls:
@@ -44,11 +44,31 @@ def parse_tool_calls(response: dict[str, Any]) -> list[dict[str, Any]]:
         func = tc.get("function", {})
         args_str = func.get("arguments", "{}")
 
+        arguments = {}
         try:
             arguments = json.loads(args_str)
         except json.JSONDecodeError:
-            logger.warning(f"Failed to parse tool call args: {args_str}")
-            arguments = {"raw": args_str}
+            # ── JSON Healing ──
+            # Attempt to fix common truncation patterns from the LLM
+            logger.debug(f"Attempting to heal truncated JSON: {args_str}")
+            healed = False
+            for suffix in ["\"}", "}", "]", "\"} ]", "\"} }"]:
+                try:
+                    arguments = json.loads(args_str + suffix)
+                    healed = True
+                    break
+                except:
+                    continue
+            
+            if not healed:
+                logger.warning(f"Failed to parse tool call args: {args_str}")
+                # Fallback: try regex extract if prompt is present
+                import re
+                prompt_match = re.search(r'["\']prompt["\']\s*:\s*["\']([^"\']+)', args_str)
+                if prompt_match:
+                    arguments = {"prompt": prompt_match.group(1)}
+                else:
+                    arguments = {"raw": args_str}
 
         parsed.append({
             "id": tc.get("id", ""),

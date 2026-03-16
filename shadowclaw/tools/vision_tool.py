@@ -47,14 +47,18 @@ def _get_screenshot():
         logger.error(f"Failed to load pyautogui or capture screen: {e}")
         raise ImportError(f"GUI dependencies missing or incompatible. Please install python3-tk/scrot/grim. Error: {e}")
 
-def capture_screen_and_analyze(prompt: str, model: str = "llama3.2-vision", **kwargs) -> str:
+def capture_screen_and_analyze(prompt: str = "Describe the current screen content in detail.", model: str = "llama3.2-vision", **kwargs) -> str:
     """
     Captures a full screenshot of the current display and analyzes it using a vision LLM via Ollama.
     
     Args:
-        prompt: What to look for or analyze in the screenshot.
+        prompt: What to look for or analyze in the screenshot (optional).
         model: The vision-capable model to use (default: llama3.2-vision).
     """
+    # Safeguard against empty prompt from malformed JSON
+    if not prompt or not isinstance(prompt, str) or len(prompt.strip()) == 0:
+        prompt = "Describe the current screen content in detail."
+
     try:
         config = Config()
         # Use configured vision model if default is provided
