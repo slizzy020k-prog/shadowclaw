@@ -187,7 +187,7 @@ class MCPServerManager:
         return self._run_in_loop(self._list_tools_async(server_name), timeout=30)
 
     def call_tool(self, server_name: str, tool_name: str, arguments: dict) -> str:
-        return self._run_in_loop(self._call_tool_async(server_name, tool_name, arguments), timeout=120)
+        return self._run_in_loop(self._call_tool_async(server_name, tool_name, arguments), timeout=600)
 
     def get_available_servers(self) -> list[dict]:
         servers = []

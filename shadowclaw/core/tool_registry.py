@@ -10,19 +10,24 @@ from typing import Any, Callable
 logger = logging.getLogger("shadowclaw.core")
 
 # Default timeout for tool execution (seconds)
-DEFAULT_TOOL_TIMEOUT = 60
+DEFAULT_TOOL_TIMEOUT = 120
 
 # Tools that are allowed longer timeouts (e.g., nmap scans, web scraping)
 EXTENDED_TIMEOUT_TOOLS = {
-    "run_command": 300,
-    "scrape_url": 180,
-    "delegate_to_autogen": 600,
-    "start_autonomous_mission": 600,
-    "port_scan": 300,
-    "enumerate_services": 180,
-    "hackertarget_search": 30,
-    "crtsh_search": 60,
+    "run_command": 600,
+    "scrape_url": 300,
+    "delegate_to_autogen": 900,
+    "start_autonomous_mission": 1200,
+    "port_scan": 600,
+    "enumerate_services": 300,
+    "hackertarget_search": 60,
+    "crtsh_search": 120,
+    "mcp_call_tool": 600,
+    "mcp_list_tools": 180,
 }
+
+# Keywords that trigger extended timeouts (300s+) regardless of tool name
+OFFENSIVE_KEYWORDS = ["scan", "enum", "brute", "crawl", "scrape", "search", "payload"]
 
 
 class ToolRegistry:
@@ -236,6 +241,12 @@ class ToolRegistry:
 
         # Determine timeout for this tool
         timeout = EXTENDED_TIMEOUT_TOOLS.get(tool_name, DEFAULT_TOOL_TIMEOUT)
+        
+        # Heuristic: If tool name or arguments contain offensive keywords, give it more rope
+        tool_content = (tool_name + str(arguments)).lower()
+        if any(kw in tool_content for kw in OFFENSIVE_KEYWORDS) and timeout < 300:
+            logger.info(f"Boosting timeout for offensive-aligned tool: {tool_name}")
+            timeout = 600
 
         # Merge shared context into arguments
         merged_args = {**self._context, **arguments}
