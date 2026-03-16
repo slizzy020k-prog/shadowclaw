@@ -34,19 +34,28 @@ ShadowClaw synchronizes with enterprise-grade offensive stacks via Model Context
 ShadowClaw now features a high-performance routing layer that bypasses traditional proxies for maximum reliability and lower latency.
 - **Direct Native Integration**: Automatically detects and routes to **Mistral AI** and **Google Gemini** native APIs when keys are detected in `.env`.
 - **Intelligent Translation**: Seamlessly translates OpenRouter-style model strings (e.g., `google/gemini-2.0-flash-001`) into native provider formats on-the-fly.
-- **Reliability Layer**: Built-in `120s` timeout and `3x` retry logic specifically tuned for offensive payloads that might trigger false-positive waf blocks or transient network drops.
-- **Seamless Fallback**: Transparently falls back to **OpenRouter** or **Ollama** if native keys are missing or provider endpoints are unreachable.
+- **Reliability Layer**: Built-in `120s` timeout and `3x` retry logic specifically tuned for offensive payloads.
 
-### 2. Reinforcement Learning (Agent Lightning)
+### 2. Mandated Mission Lifecycle (v2.2.0)
+ShadowClaw structurally follows a strict 4-stage engine for every objective:
+- **PLAN**: Mandatory autonomous planning phase using the **Superpowers** skill library (`_agent/skills/`). Generates a `TACTICAL_PLAN` before action.
+- **EXECUTE**: Orchestrates complex tasks via the **Swarm** (`delegate_to_autogen`). Solo execution is reserved for atomic tasks.
+- **REPORT**: Provides technical summaries of all successes, failures, and mission outputs.
+- **LEARN**: Automatically triggers the `ReflectionAgent` post-task to distill lessons into long-term vector memory.
+
+### 3. Adaptive Strategy Recovery (Pivoting)
+The **Adaptive Pivot** engine ensure ShadowClaw never "gives up" due to persistent failures or logic loops.
+- **Autonomous Pivoting**: If a strategy stalls or fails 3 times, the agent is structurally force-instructed to pivot to alternative tools, parameters, or heuristics.
+- **Resilient Orchestration**: Loops are detected and broken via dynamic system-level interventions, forcing the agent to find creative paths around obstacles.
+
+### 4. Reinforcement Learning (Agent Lightning)
 ShadowClaw doesn't just run commands; it learns from every success and failure.
 - **Trajectory Logs**: Saves `(State, Action, Reward)` pairs to JSONL files for offline fine-tuning.
-- **Adaptive Pivoting**: If a deep scan timeouts, the agent learns to pivot to fast-mode heuristics autonomously.
 - **Reward System**: Uses a custom reward function (1.0 for terminal success) to train future-generation models.
 
-### 2. Cross-Platform Self-Healing Engine
-The **`SelfHealer`** engine ensures ShadowClaw never "gives up" due to environment errors.
+### 5. Cross-Platform Self-Healing Engine
+The **`SelfHealer`** engine ensures environmental continuity.
 - **Autonomous Repair**: On encountering `Command Not Found`, the agent triggers `./arsenal.sh` or `winget` to install missing dependencies on-the-fly.
-- **Proactive Maintenance**: Clears temporary artifacts, removes session locks, and monitors Docker infrastructure health.
 - **Platform Agnostic**: Full feature parity between **Arch/BlackArch** and **Windows 11**.
 
 ---

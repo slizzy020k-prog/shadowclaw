@@ -88,15 +88,22 @@ if (-not (Test-Path -Path ".env")) {
 
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "    Installation Complete!                " -ForegroundColor Cyan
+Write-Host "    ShadowClaw v2.2.0 Setup Complete!     " -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "[+] New in v2.2.0:" -ForegroundColor White
+Write-Host "  • Mandated Workflow: Planning & Reflection phases active." -ForegroundColor Green
+Write-Host "  • Superpowers Library: 14+ methodologies accessible via /skills." -ForegroundColor Green
+Write-Host "  • Adaptive Recovery: Autonomous pivoting for tool stalls." -ForegroundColor Green
 Write-Host ""
 Write-Host "[+] Token Counter: tiktoken enabled (Precise context management active)" -ForegroundColor Green
 Write-Host "[+] Hybrid Routing: Shared Cloud/Local specialist tools configured" -ForegroundColor Green
 Write-Host ""
-Write-Host "NOTE: To run ShadowClaw natively, you need two more background services:" -ForegroundColor Yellow
-Write-Host "  1. Ollama (for local red-team models): Download from https://ollama.com/download/windows"
-Write-Host "  2. Qdrant (for Vector Memory): Use Docker Desktop -> 'docker run -p 6333:6333 qdrant/qdrant'"
+Write-Host "NOTE: To run ShadowClaw natively, you need background services:" -ForegroundColor Yellow
+Write-Host "  1. Ollama (local models): Download from https://ollama.com/download/windows"
+Write-Host "  2. Qdrant (Vector Memory): Use Docker Desktop -> 'docker run -p 6333:6333 qdrant/qdrant'"
+Write-Host ""
+Write-Host "Cross-Platform Note: Native support for Windows 10/11, Arch, and Kali." -ForegroundColor White
 Write-Host ""
 Write-Host "To start the agent run:" -ForegroundColor Green
 Write-Host "  .\venv\Scripts\python.exe -m shadowclaw" -ForegroundColor Green
