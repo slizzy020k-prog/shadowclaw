@@ -17,13 +17,35 @@ from ..config import Config
 logger = logging.getLogger("shadowclaw.tools")
 
 def _get_screenshot():
-    """Lazy-load and capture screenshot to avoid fatal errors on headless systems."""
+    """Lazy-load and capture screenshot to avoid fatal errors on headless systems.
+    Handles Wayland fallback using 'grim'.
+    """
+    # 1. Try PyAutoGUI (scrot-based, X11)
     try:
         import pyautogui
         return pyautogui.screenshot()
     except Exception as e:
+        error_msg = str(e)
+        if "Wayland" in error_msg or "gnome-screenshot" in error_msg:
+            logger.info("Wayland detected. Falling back to 'grim' for screen capture.")
+            try:
+                # Use grim to capture to a temp file
+                import subprocess
+                from PIL import Image
+                temp_path = "/tmp/shadowclaw_screenshot.png"
+                subprocess.run(["grim", temp_path], check=True, capture_output=True)
+                img = Image.open(temp_path)
+                # Load into memory and delete temp file
+                img.load()
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+                return img
+            except Exception as ge:
+                logger.error(f"Grim fallback failed: {ge}")
+                raise ImportError(f"Wayland capture failed. Please install 'grim'. Error: {ge}")
+        
         logger.error(f"Failed to load pyautogui or capture screen: {e}")
-        raise ImportError("GUI dependencies (pyautogui/tkinter) missing. Please install python3-tk.")
+        raise ImportError(f"GUI dependencies missing or incompatible. Please install python3-tk/scrot/grim. Error: {e}")
 
 def capture_screen_and_analyze(prompt: str, model: str = "llama3.2-vision", **kwargs) -> str:
     """

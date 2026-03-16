@@ -57,6 +57,10 @@ class SelfHealer:
         clean_name = os.path.basename(tool_name).split(".")[0].lower()
         
         if self.os_type == "linux":
+            # Proactive check for GUI tools
+            if clean_name in ["pyautogui", "scrot", "tk", "analyze_screen"]:
+                self._heal_linux("tk")
+                self._heal_linux("scrot")
             return self._heal_linux(clean_name)
         elif self.os_type == "win32":
             return self._heal_windows(clean_name)

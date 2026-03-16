@@ -148,7 +148,7 @@ class ToolRegistry:
                     "type": "object",
                     "properties": {
                         "prompt": {"type": "string", "description": "What to look for or analyze in the screenshot."},
-                        "model": {"type": "string", "description": "Optional: vision model to use. Default 'llama3.2-vision'."}
+                        "model": {"type": "string", "description": "Optional: vision model override. If not provided, uses 'vision_model' from config.yaml."}
                     },
                     "required": ["prompt"]
                 }
