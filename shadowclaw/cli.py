@@ -57,6 +57,7 @@ HELP_TEXT = """
   [technical]/models[/]        View active neural nodes
   [technical]/tools[/]         Enumerate available payload modules
   [technical]/mcp[/]           List MCP bridge servers
+  [technical]/skills[/]        List Superpowers methodologies
   [technical]/mission[/]       Launch autonomous operation (e.g., /mission hunt bugs)
 
 [hacker]NETWORK & PROVIDERS[/]
@@ -324,6 +325,23 @@ def _handle_command(cmd: str, agent: Agent, config: Config):
             console.print(f"  [dim]🚀 Launching mission: {objective}[/dim]")
             result = agent.tools.execute("start_autonomous_mission", {"objective": objective, "agent": agent})
             console.print(Panel(result, title="Mission Complete", border_style="green"))
+
+    elif cmd == "/skills":
+        skills_dir = Path(__file__).parent.parent / "_agent" / "skills"
+        if not skills_dir.exists():
+            console.print("[error]Skills library not found at _agent/skills/[/error]")
+        else:
+            from rich.table import Table
+            table = Table(title="[hacker]SUPERPOWERS_METHODOLOGIES[/]", border_style="bright_magenta")
+            table.add_column("Skill", style="technical")
+            table.add_column("Status", style="hacker")
+            
+            for d in sorted(skills_dir.iterdir()):
+                if d.is_dir() and (d / "SKILL.md").exists():
+                    table.add_row(d.name, "[green]online[/]")
+            
+            console.print(table)
+            console.print("\n  [dim]💡 Use [hacker]consult_skill(name)[/hacker] in-session to follow these patterns.[/dim]")
 
     else:
         console.print(f"[warning]Unknown command: {cmd}. Type /help for available commands.[/warning]")

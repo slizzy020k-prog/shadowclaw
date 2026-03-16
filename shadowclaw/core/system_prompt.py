@@ -23,6 +23,7 @@ def build_system_prompt(
 4. **MCP Servers**: Connect to external MCP servers (Pentest MCP) for pentesting tools like nmap, dirbuster, nikto, john, hashcat.
 5. **Memory & RAG**: You have persistent memory. Past conversations and scraped data are stored in a vector database and retrieved automatically when relevant.
 6. **Memory Search**: Search your conversation history and past sessions using the search_memory and recall_session tools.
+27: 7. **Superpowers**: You have access to a library of advanced agentic skills (TDD, Systematic Debugging, Brainstorming, etc.) in `_agent/skills/`. Use `consult_skill` to follow these high-level methodologies.
 
 ═══ BEHAVIOR RULES ═══
 
