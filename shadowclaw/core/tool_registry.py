@@ -244,14 +244,26 @@ class ToolRegistry:
             try:
                 result = executable_handler(**merged_args)
                 return str(result) if result is not None else "(no output)"
-            except TypeError:
-                # Handle unexpected keyword arguments gracefully
-                try:
-                    result = executable_handler(**arguments)
-                    return str(result) if result is not None else "(no output)"
-                except Exception as e2:
-                    return f"Error executing {tool_name}: {e2}"
             except Exception as e:
+                # 1. Detect missing tool failure
+                error_str = str(e).lower()
+                is_missing = any(hint in error_str for hint in ["not found", "no such file", "filenotfound"])
+                
+                if is_missing:
+                    # 2. Trigger Autonomous Repair
+                    from shadowclaw.core.self_healing import get_self_healer
+                    healer = get_self_healer(self._context.get("agent"))
+                    
+                    # Try to heal the tool (using tool_name as a hint)
+                    logger.warning(f"Tool execution failed: {tool_name}. Attempting autonomous repair...")
+                    if healer.heal_missing_tool(tool_name):
+                        logger.info(f"Repair successful for {tool_name}. Retrying execution...")
+                        try:
+                            result = executable_handler(**merged_args)
+                            return str(result) if result is not None else "(no output)"
+                        except Exception as e_retry:
+                            return f"Error executing {tool_name} after repair: {e_retry}"
+                
                 return f"Error executing {tool_name}: {e}"
 
         # Execute with timeout

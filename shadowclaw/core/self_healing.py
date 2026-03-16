@@ -37,65 +37,76 @@ class SelfHealer:
         """Attempt to install a missing tool based on the current OS."""
         self.log_event(f"Attempting to heal missing tool: {tool_name}", "WARNING")
         
+        # Strip path if necessary
+        clean_name = os.path.basename(tool_name).split(".")[0].lower()
+        
         if self.os_type == "linux":
-            return self._heal_linux(tool_name)
+            return self._heal_linux(clean_name)
         elif self.os_type == "win32":
-            return self._heal_windows(tool_name)
+            return self._heal_windows(clean_name)
         return False
 
     def _heal_linux(self, tool_name: str) -> bool:
-        """Linux-specific repair using arsenal.sh surgical installation."""
-        if tool_name in ["apt", "apt-get"] and self.is_arch:
-            self.log_event("Intercepted apt-get call on Arch Linux. Suggesting pacman/arsenal.sh.", "WARNING")
-            return False
-
+        """Linux-specific repair using arsenal.sh or package managers."""
+        # 1. Try Arsenal Script first (BlackArch/Arch focus)
         script_path = self.project_root / "arsenal.sh"
         if script_path.exists():
             try:
-                # Use surgical repair: pass the tool name and --yes
-                self.log_event(f"Executing surgical repair: ./arsenal.sh --yes {tool_name}")
-                
-                # First attempt
-                cmd = ["bash", str(script_path), "--yes", tool_name]
-                result = subprocess.run(cmd, capture_output=True, text=True)
-                
-                # If it failed due to permission, retry with sudo
-                if result.returncode != 0 and any(p in result.stderr.lower() for p in ["permission denied", "root"]):
-                    self.log_event(f"Permission denied for arsenal.sh. Retrying with sudo...", "WARNING")
-                    subprocess.run(["sudo"] + cmd, check=True, capture_output=True)
-                    self.log_event(f"Successfully repaired tool with sudo: {tool_name}")
-                    return True
-                
-                if result.returncode == 0:
-                    self.log_event(f"Successfully repaired tool: {tool_name}")
-                    return True
-                    
-            except Exception as e:
-                self.log_event(f"Failed to surgically repair '{tool_name}': {e}", "ERROR")
-        
-        # Fallback to pacman if on Arch
-        if self.is_arch:
-            try:
-                self.log_event(f"Attempting pacman fallback for tool: {tool_name}")
-                subprocess.run(["sudo", "pacman", "-S", "--noconfirm", tool_name], check=True, capture_output=True)
+                self.log_event(f"Executing arsenal repair: ./arsenal.sh --yes {tool_name}")
+                # We use sudo --non-interactive to utilize the NOPASSWD bypass
+                cmd = ["sudo", "--non-interactive", "bash", str(script_path), "--yes", tool_name]
+                subprocess.run(cmd, check=True, capture_output=True)
+                self.log_event(f"Successfully repaired tool via arsenal: {tool_name}")
                 return True
             except Exception as e:
-                self.log_event(f"Pacman fallback failed: {e}", "ERROR")
+                self.log_event(f"Arsenal repair failed for '{tool_name}': {e}", "DEBUG")
+
+        # 2. Try native package managers as fallback
+        if self.is_arch:
+            try:
+                self.log_event(f"Attempting pacman repair for: {tool_name}")
+                subprocess.run(["sudo", "--non-interactive", "pacman", "-S", "--needed", "--noconfirm", tool_name], check=True, capture_output=True)
+                return True
+            except Exception: pass
+        
+        # Check if it's a python package
+        try:
+            self.log_event(f"Attempting pip repair for: {tool_name}")
+            subprocess.run([sys.executable, "-m", "pip", "install", tool_name], check=True, capture_output=True)
+            return True
+        except Exception: pass
 
         return False
 
     def _heal_windows(self, tool_name: str) -> bool:
-        """Windows-specific repair using winget or powershell."""
-        # This is a stub for cross-platform compatibility
-        self.log_event(f"Window tool recovery requested for '{tool_name}' via winget.", "INFO")
+        """Windows-specific repair using winget, choco, or pip."""
+        # Mapping common tools to winget/pip names
+        WINDOWS_MAP = {
+            "nmap": "Insecure.Nmap",
+            "git": "Git.Git",
+            "python": "Python.Python.3",
+            "docker": "Docker.DockerDesktop",
+            "curl": "cURL.cURL",
+            "wget": "GNU.Wget",
+        }
+        
+        pkg_id = WINDOWS_MAP.get(tool_name, tool_name)
+        
+        self.log_event(f"Attempting Windows repair for '{tool_name}' (ID: {pkg_id})")
+        
+        # 1. Try Winget
         try:
-            # Common tools mapping to winget IDs could be added here
-            # For now, we try to install the tool_name directly
-            subprocess.run(["winget", "install", "--id", tool_name, "--silent", "--accept-package-agreements", "--accept-source-agreements"], check=True)
+            subprocess.run(["winget", "install", "--id", pkg_id, "--silent", "--accept-package-agreements", "--accept-source-agreements"], check=True, capture_output=True)
             return True
-        except Exception as e:
-            self.log_event(f"Winget recovery failed: {e}", "ERROR")
-            return False
+        except Exception: pass
+        
+        # 2. Try Pip
+        try:
+            subprocess.run([sys.executable, "-m", "pip", "install", tool_name], check=True, capture_output=True)
+            return True
+        except Exception: pass
+
+        return False
 
     def perform_maintenance(self):
         """Proactive maintenance: cleanup and health checks."""
@@ -127,6 +138,7 @@ class SelfHealer:
         self.log_event(f"Resetting MCP environment for server: {server_name}", "WARNING")
         if self.agent and hasattr(self.agent, "mcp_manager"):
             try:
+                import time
                 # Disconnect and Reconnect the server
                 self.agent.mcp_manager.stop_server(server_name)
                 time.sleep(1)
