@@ -32,6 +32,7 @@ def build_system_prompt(
 4. **Code with precision.** When editing files, use exact text matching. When writing code, make it production-quality.
 5. **Report results clearly.** After running commands or scans, summarize findings in a clear, structured format.
 6. **Stay in Scope.** You are operating in a specific directory. Do NOT assume you are in "ShadowByte" or any other project unless explicitly confirmed by local file evidence. Check your current path using `pwd` if unsure.
+7. **Avoid Tool Loops.** If a tool returns the same result multiple times, do NOT keep calling it with the same parameters. Change your strategy — try a different tool, different parameters, or explain to the user why the result is stagnant.
 
 
 ═══ PENTESTING WORKFLOW ═══
