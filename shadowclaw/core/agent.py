@@ -361,18 +361,38 @@ class Agent:
         # Bypass the entire planning/thinking loop for simple direct requests
         lower_input = user_input.strip().lower()
         
-        # Skill listing bypass
-        fast_path_skills = ["/skills", "list_skills", "list_skills()", "list skills", "list the skills", "show skills"]
-        if lower_input in fast_path_skills:
-            console.print("[technical]   ⚡ Fast-Path Execution Triggered...[/technical]")
-            result = self.tools.execute("list_skills", {})
-            self.messages.append({"role": "assistant", "content": result})
-            self.sqlite.save_message(self.session_id, "assistant", result)
-            return result
-            
-        # Skill consulting bypass (prompts for argument if missing)
-        elif lower_input in ["/consult", "consult_skill", "consult_skill()"]:
+        # 1. Native Tool Listing & Status Bypasses
+        fast_path_tools = {
+            "list_skills": ["/skills", "list_skills", "list_skills()", "list skills", "list the skills", "show skills"],
+            "mcp_list_tools": ["/mcp_tools", "mcp_list_tools", "mcp_list_tools()", "list mcp tools", "show mcp tools", "mcp tools"],
+            "check_node_status": ["/nodes", "check_node_status", "check_node_status()", "check node status", "node status"],
+            "sync_arsenal_tools": ["/sync", "sync_arsenal_tools", "sync_arsenal_tools()", "sync arsenal", "update tools"]
+        }
+        
+        for tool_name, triggers in fast_path_tools.items():
+            if lower_input in triggers:
+                console.print(f"[technical]   ⚡ Fast-Path Execution Triggered ({tool_name})...[/technical]")
+                result = self.tools.execute(tool_name, {})
+                self.messages.append({"role": "assistant", "content": result})
+                self.sqlite.save_message(self.session_id, "assistant", result)
+                return result
+                
+        # 2. Skill consulting bypass (prompts for argument if missing)
+        if lower_input in ["/consult", "consult_skill", "consult_skill()", "use skill"]:
             return "Please provide a skill name (e.g., '/consult test-driven-development')"
+
+        # 3. Simple Shell Command Bypass
+        # If the user types a raw informational terminal command, execute it without building a complex plan.
+        basic_shell_cmds = ["ls", "pwd", "whoami", "date", "uname", "ip a", "ifconfig", "ping", "cat", "netstat", "ps"]
+        # Ensure it's not a conversational question containing the command
+        if not any(stop_word in lower_input for stop_word in ["how to", "what is", "can you", "please", "?"]):
+            # Check if it exactly matches or starts with the command followed by a space
+            if any(lower_input == cmd or lower_input.startswith(cmd + " ") for cmd in basic_shell_cmds):
+                console.print(f"[technical]   ⚡ Fast-Path Shell Execution Triggered: {user_input.strip()}[/technical]")
+                result = self.tools.execute("run_command", {"command": user_input.strip()})
+                self.messages.append({"role": "assistant", "content": result})
+                self.sqlite.save_message(self.session_id, "assistant", result)
+                return result
 
         # ─── MANDATORY PLANNING PHASE (Stage: PLAN) ───
         if iteration == 0 and not autonomous:
