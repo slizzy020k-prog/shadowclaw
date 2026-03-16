@@ -15,6 +15,7 @@ class SelfHealer:
     def __init__(self, agent=None):
         self.agent = agent
         self.os_type = sys.platform  # 'linux' or 'win32'
+        self.is_arch = self._check_if_arch()
         self.project_root = Path(__file__).parent.parent.parent
         self.log_file = self.project_root / "shadowclaw_healing.log"
 
@@ -24,6 +25,13 @@ class SelfHealer:
         with open(self.log_file, "a") as f:
             f.write(f"[{timestamp}] [{level}] {message}\n")
         logger.info(f"SelfHealer: {message}")
+
+    def _check_if_arch(self) -> bool:
+        """Check if the current system is Arch Linux."""
+        os_release = Path("/etc/os-release")
+        if os_release.exists():
+            return "arch" in os_release.read_text().lower()
+        return False
 
     def heal_missing_tool(self, tool_name: str) -> bool:
         """Attempt to install a missing tool based on the current OS."""
@@ -37,16 +45,43 @@ class SelfHealer:
 
     def _heal_linux(self, tool_name: str) -> bool:
         """Linux-specific repair using arsenal.sh surgical installation."""
+        if tool_name in ["apt", "apt-get"] and self.is_arch:
+            self.log_event("Intercepted apt-get call on Arch Linux. Suggesting pacman/arsenal.sh.", "WARNING")
+            return False
+
         script_path = self.project_root / "arsenal.sh"
         if script_path.exists():
             try:
                 # Use surgical repair: pass the tool name and --yes
                 self.log_event(f"Executing surgical repair: ./arsenal.sh --yes {tool_name}")
-                subprocess.run(["bash", str(script_path), "--yes", tool_name], check=True, capture_output=True)
-                self.log_event(f"Successfully repaired tool: {tool_name}")
-                return True
+                
+                # First attempt
+                cmd = ["bash", str(script_path), "--yes", tool_name]
+                result = subprocess.run(cmd, capture_output=True, text=True)
+                
+                # If it failed due to permission, retry with sudo
+                if result.returncode != 0 and any(p in result.stderr.lower() for p in ["permission denied", "root"]):
+                    self.log_event(f"Permission denied for arsenal.sh. Retrying with sudo...", "WARNING")
+                    subprocess.run(["sudo"] + cmd, check=True, capture_output=True)
+                    self.log_event(f"Successfully repaired tool with sudo: {tool_name}")
+                    return True
+                
+                if result.returncode == 0:
+                    self.log_event(f"Successfully repaired tool: {tool_name}")
+                    return True
+                    
             except Exception as e:
                 self.log_event(f"Failed to surgically repair '{tool_name}': {e}", "ERROR")
+        
+        # Fallback to pacman if on Arch
+        if self.is_arch:
+            try:
+                self.log_event(f"Attempting pacman fallback for tool: {tool_name}")
+                subprocess.run(["sudo", "pacman", "-S", "--noconfirm", tool_name], check=True, capture_output=True)
+                return True
+            except Exception as e:
+                self.log_event(f"Pacman fallback failed: {e}", "ERROR")
+
         return False
 
     def _heal_windows(self, tool_name: str) -> bool:

@@ -53,12 +53,28 @@ source venv/bin/activate
 # ── Install dependencies ──
 echo -e "${YELLOW}[3/6]${NC} Installing dependencies..."
 pip install --upgrade pip -q
+
 # Force lxml 6.0.2 for Python 3.14+ to avoid build failures with older versions
 if [ "$(printf '%s\n' "3.14" "$PY_VERSION" | sort -V | head -n1)" = "3.14" ]; then
-    echo -e "  ${CYAN}Python 3.14 detected: forcing lxml>=6.0.2${NC}"
-    pip install lxml>=6.0.2 -q
+    echo -e "  ${CYAN}Python 3.14 detected: ensuring lxml stability...${NC}"
+    pip install "lxml>=6.0.2" -q
+    # Install the project. If it fails due to lxml 5.3 conflict, we force it without deps and then satisfy them manually.
+    set +e
+    pip install -e ".[dev]" -q
+    PIPRESULT=$?
+    set -e
+    
+    if [ $PIPRESULT -ne 0 ]; then
+        echo -e "  ${YELLOW}Handling dependency conflict (likely crawl4ai/lxml 5.3). Forced sync active.${NC}"
+        pip install -e ".[dev]" --no-deps -q
+        # Install core dependencies manually to ensure environment is complete
+        pip install openai qdrant-client crawl4ai scrapling markdownify ag2 agentlightning mcp rich prompt_toolkit pyyaml python-dotenv sentence-transformers aiohttp httpx InquirerPy tiktoken -q
+    fi
+    pip install "lxml>=6.0.2" -q
+else
+    pip install -e ".[dev]" -q
 fi
-pip install -e ".[dev]" -q
+
 playwright install chromium
 echo -e "  ${GREEN}Dependencies installed${NC}"
 

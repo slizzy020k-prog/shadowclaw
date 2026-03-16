@@ -131,6 +131,47 @@ def run_command(
         if sqlite_store and session_id:
             sqlite_store.log_command(session_id, command, output, exit_code, True)
 
+        # 3. Check for sudo-related failures and permission denial
+        is_permission_denied = any(p in output.lower() for p in [
+            "permission denied", "requires root privileges", "access denied", 
+            "must be root", "only root can"
+        ])
+
+        if exit_code != 0 and is_permission_denied and not command.strip().startswith("sudo "):
+            console.print(f"  [bold yellow]⚠️  Permission denied. Retrying with sudo...[/bold yellow]")
+            # Log the original failure
+            if sqlite_store and session_id:
+                sqlite_store.log_command(session_id, command, output, exit_code, True)
+            
+            # Retry with sudo
+            sudo_command = f"sudo {command}"
+            result = subprocess.run(
+                sudo_command,
+                shell=True,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=cwd,
+            )
+            
+            output_parts = []
+            if result.stdout:
+                output_parts.append(result.stdout)
+            if result.stderr:
+                output_parts.append(f"[stderr]\n{result.stderr}")
+
+            output = "\n".join(output_parts).strip() or "(no output)"
+            exit_code = result.returncode
+            command = sudo_command  # Update command for logging
+
+        if exit_code != 0 and "sudo:" in output.lower() and ("password" in output.lower() or "not in sudoers" in output.lower()):
+            hint = (
+                "\n\n[HINT] Sudo execution failed. ShadowClaw might not have passwordless sudo configured. "
+                "The user can enable this by running: "
+                "echo 'arch ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/shadowclaw"
+            )
+            output += hint
+
         # Format result
         status = "✓" if exit_code == 0 else "✗"
         header = f"{status} Command: {command}\n   Exit code: {exit_code}\n"
