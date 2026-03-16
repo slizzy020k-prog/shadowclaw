@@ -1,45 +1,59 @@
-"""Intelligence Harvester — background service for monitoring CVEs and security news."""
-
 import logging
 import time
+import requests
+import xml.etree.ElementTree as ET
 from typing import Any, List
 
 logger = logging.getLogger("shadowclaw.core")
 
 class IntelHarvester:
-    """Periodically fetches and indexes security intelligence."""
+    """Periodically fetches and indexes security intelligence from real RSS feeds."""
+
+    FEEDS = [
+        "https://nvd.nist.gov/feeds/xml/cve/misc/nvd-rss.xml",
+        "https://www.cisa.gov/cybersecurity-advisories/all.xml"
+    ]
 
     def __init__(self, agent: Any):
         self.agent = agent
         self.active = False
 
     def start(self):
-        """Start the background harvesting process."""
         self.active = True
         logger.info("Intel Harvester service started.")
-        # In a real implementation, this would run in a separate thread/process
 
-    def stop(self):
-        self.active = False
-        logger.info("Intel Harvester service stopped.")
-
-    def fetch_recent_cves(self) -> List[str]:
-        """Fetch a list of recent CVEs/Vulnerabilities (Mock)."""
-        logger.info("Fetching recent CVEs...")
-        # Mock results
-        return [
-            "CVE-2024-1234: Critical Remote Code Execution in WebServer X",
-            "CVE-2023-5678: Privilege Escalation in Linux Kernel Module Y"
-        ]
+    def fetch_intelligence(self) -> List[Dict[str, str]]:
+        """Fetch real intelligence from configured feeds."""
+        results = []
+        for url in self.FEEDS:
+            try:
+                resp = requests.get(url, timeout=10)
+                if resp.status_code == 200:
+                    root = ET.fromstring(resp.content)
+                    # Simple RSS/Atom parser
+                    for item in root.findall(".//item") or root.findall(".//{http://www.w3.org/2005/Atom}entry"):
+                        title = item.find("title") or item.find("{http://www.w3.org/2005/Atom}title")
+                        link = item.find("link") or item.find("{http://www.w3.org/2005/Atom}link")
+                        desc = item.find("description") or item.find("{http://www.w3.org/2005/Atom}summary")
+                        
+                        results.append({
+                            "title": title.text if title is not None else "No Title",
+                            "content": desc.text if desc is not None else "",
+                            "source": url
+                        })
+            except Exception as e:
+                logger.warning(f"Failed to fetch feed {url}: {e}")
+        return results
 
     def index_intel(self):
         """Fetch and index into RAG memory."""
-        cves = self.fetch_recent_cves()
-        for cve in cves:
-            logger.info(f"Indexing intelligence: {cve[:50]}...")
+        items = self.fetch_intelligence()
+        for item in items:
+            combined_text = f"TITLE: {item['title']}\nCONTENT: {item['content']}"
             self.agent.rag.store(
-                text=cve,
+                text=combined_text,
                 collection="shadowclaw_intel",
-                metadata={"type": "intelligence", "source": "CVE_Feed"}
+                metadata={"type": "intelligence", "source": item['source']}
             )
-        return len(cves)
+        logger.info(f"Indexed {len(items)} new intelligence items.")
+        return len(items)

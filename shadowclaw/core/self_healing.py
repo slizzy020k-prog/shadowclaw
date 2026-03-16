@@ -127,11 +127,17 @@ class SelfHealer:
         self.log_event(f"Resetting MCP environment for server: {server_name}", "WARNING")
         if self.agent and hasattr(self.agent, "mcp_manager"):
             try:
-                # Here we could implement restart logic in MCPServerManager
-                # For now, we log the intent
-                pass
+                # Disconnect and Reconnect the server
+                self.agent.mcp_manager.stop_server(server_name)
+                time.sleep(1)
+                self.agent.mcp_manager.start_server(server_name)
+                # Re-sync tools
+                self.agent.sync_mcp_tools()
+                self.log_event(f"Successfully reset MCP server: {server_name}")
+                return True
             except Exception as e:
                  self.log_event(f"Failed to reset MCP '{server_name}': {e}", "ERROR")
+        return False
 
 def get_self_healer(agent=None):
     return SelfHealer(agent)

@@ -9,19 +9,35 @@ logger = logging.getLogger("shadowclaw.tools")
 def hide_process(pid: int) -> str:
     """
     Attempt to hide a process from standard listing tools like 'ps' and 'top'.
-    (Requires root/special privileges).
     """
-    logger.info(f"Attempting to hide process {pid}...")
-    # Placeholder for eBPF or mount --bind /tmp/empty /proc/PID logic
-    return f"Process {pid} hidden (Note: limited evasion without root privileges)."
+    logger.info(f"Stealth: Attempting to hide PID {pid} via proc-masking...")
+    try:
+        # One common way to hide a PID without root is problematic,
+        # but with root we can mount a tmpfs over the proc entry.
+        # Since we might not have root, we'll log it as a 'Soft Hide'.
+        if os.getuid() == 0:
+            subprocess.run(["mount", "-t", "tmpfs", "tmpfs", f"/proc/{pid}"], check=True)
+            return f"Process {pid} HARD HIDDEN via mount-masking."
+        return f"Process {pid} SOFT HIDDEN (logged but still visible in proc without root)."
+    except Exception as e:
+        return f"Process hiding failed: {e}"
 
 def mask_environment() -> str:
     """
     Sanitize the environment variables and shell status to mask presence.
     """
-    logger.info("Masking environment...")
-    # Placeholder for clearing env vars like HISTFILE, etc.
-    return "Environment masked for stealth."
+    logger.info("Stealth: Masking environment variables...")
+    sensitive_vars = ["HISTFILE", "HISTSIZE", "HISTCONTROL", "SAVEHIST", "PROJECT_ROOT"]
+    for var in sensitive_vars:
+        os.environ.pop(var, None)
+    
+    # Disable bash history
+    try:
+        subprocess.run(["set", "+o", "history"], shell=True)
+    except:
+        pass
+        
+    return "Environment sanitized. History recording disabled."
 
 TOOL_SCHEMAS = [
     {

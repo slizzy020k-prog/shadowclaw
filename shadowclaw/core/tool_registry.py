@@ -92,7 +92,7 @@ class ToolRegistry:
     def register_special_tools(self, config: Any = None):
         """Register tools that require special setup (AutoGen, Vision, Mission)."""
         from shadowclaw.tools import vision_tool, stealth_tools
-        from shadowclaw.core.autogen_worker import AutoGenSwarm
+        from shadowclaw.core.swarm_controller import MissionRegime
 
         # AutoGen delegation
         autogen_schema = [{
@@ -110,11 +110,11 @@ class ToolRegistry:
             }
         }]
 
-        def handle_autogen(objective: str, config: Any = None, **kwargs):
-            if not config:
-                return "Error: Agent Config not provided in context."
-            swarm = AutoGenSwarm(config)
-            return swarm.run_task(objective)
+        def handle_autogen(objective: str, agent: Any = None, **kwargs):
+            if not agent:
+                return "Error: Agent context not provided for swarm."
+            mission = agent.swarm.create_mission(objective, regime=MissionRegime.SWARM)
+            return agent.swarm.run_mission(mission.id)
 
         self.register_module_tools(autogen_schema, {"delegate_to_autogen": handle_autogen})
 
@@ -190,8 +190,8 @@ class ToolRegistry:
         def handle_mission(objective: str, agent: Any = None, **kwargs):
             if not agent:
                 return "Error: Agent context not provided for mission."
-            mission = agent.orchestrator.create_mission(objective)
-            return agent.orchestrator.run_mission(mission.id)
+            mission = agent.swarm.create_mission(objective, regime=MissionRegime.SOLO)
+            return agent.swarm.run_mission(mission.id)
 
         self.register_module_tools(mission_schema, {"start_autonomous_mission": handle_mission})
 

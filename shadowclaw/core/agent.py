@@ -32,7 +32,9 @@ from shadowclaw.core.self_healing import get_self_healer
 from shadowclaw.core.reflection_agent import ReflectionAgent
 from shadowclaw.core.intel_harvester import IntelHarvester
 from shadowclaw.core.distributed import DistributedWorker
-from shadowclaw.core.orchestrator import MissionOrchestrator
+from shadowclaw.core.swarm_controller import SwarmController
+from shadowclaw.core.tool_selector import ToolSelector
+from shadowclaw.core.stealth import GhostMode
 
 logger = logging.getLogger("shadowclaw.core")
 console = Console()
@@ -73,8 +75,8 @@ class Agent:
             models=config.all_models,
         )
 
-        # Initialize Mission Orchestrator
-        self.orchestrator = MissionOrchestrator(self)
+        # Initialize Swarm Controller (Orchestration)
+        self.swarm = SwarmController(self, config)
         self.active_mission_id: Optional[str] = None
 
         # Try Ollama if enabled — dual-model router
@@ -162,6 +164,9 @@ class Agent:
 
         # ── Build MCP info ──
         self._mcp_info = self._build_mcp_info()
+
+        # ── Initialize Stealth ──
+        self.stealth = GhostMode(self)
 
         provider = "Hybrid (OpenRouter+Ollama)" if self.use_ollama else f"OpenRouter ({config.primary_model})"
         logger.info(f"Agent initialized | Session: {self.session_id} | Provider: {provider}")

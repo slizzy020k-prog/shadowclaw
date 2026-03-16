@@ -42,10 +42,22 @@ async def startup_event():
 
 @app.get("/")
 async def get():
-    # Resolve the HTML path relative to this file's location
-    html_path = Path(__file__).parent.parent / "ui" / "index.html"
-    with open(html_path, "r") as f:
+    # Serve the built React dashboard
+    dist_path = Path(__file__).parent.parent / "ui" / "new_dashboard" / "dist" / "index.html"
+    if dist_path.exists():
+        with open(dist_path, "r") as f:
+            return HTMLResponse(content=f.read())
+    
+    # Fallback to legacy index.html if build doesn't exist
+    legacy_path = Path(__file__).parent.parent / "ui" / "index.html"
+    with open(legacy_path, "r") as f:
         return HTMLResponse(content=f.read())
+
+from fastapi.staticfiles import StaticFiles
+# Serve static assets (js, css)
+assets_path = Path(__file__).parent.parent / "ui" / "new_dashboard" / "dist" / "assets"
+if assets_path.exists():
+    app.mount("/assets", StaticFiles(directory=str(assets_path)), name="assets")
 
 
 @app.websocket("/ws/logs")
@@ -149,7 +161,7 @@ async def create_mission(request: Request):
     objective = data.get("objective")
     if not objective:
         return {"status": "error", "message": "Objective required."}
-    mission = agent.orchestrator.create_mission(objective)
+    mission = agent.swarm.create_mission(objective)
     return {"status": "success", "mission_id": mission.id}
 
 
@@ -157,7 +169,7 @@ async def create_mission(request: Request):
 async def get_mission_status(mission_id: str):
     """Get the status and logs of a mission."""
     agent = _get_agent()
-    summary = agent.orchestrator.get_mission_summary(mission_id)
+    summary = agent.swarm.get_status(mission_id)
     return summary
 
 
@@ -165,7 +177,7 @@ async def get_mission_status(mission_id: str):
 async def run_mission(mission_id: str, background_tasks: BackgroundTasks):
     """Run a mission in the background."""
     agent = _get_agent()
-    background_tasks.add_task(agent.orchestrator.run_mission, mission_id)
+    background_tasks.add_task(agent.swarm.run_mission, mission_id)
     return {"status": "success", "message": f"Mission {mission_id} started in background."}
 
 
