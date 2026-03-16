@@ -9,22 +9,30 @@
 
 ---
 
-## 🔱 206-Tool "Hex-Kali" Arsenal
-ShadowClaw synchronizes with enterprise-grade offensive stacks via Model Context Protocol (MCP) and native discovery.
-- **HexStrike AI Core**: 150+ specialized cybersecurity tools (ZAP, Nuclei, Gobuster, etc.).
-- **Kali Linux Native**: Integration with standard pen-testing binaries.
-- **Dynamic Tool Discovery**: Every mission starts with a **System Warmup** that live-synchronizes tools into the agent's brain.
+## 🔱 The 206-Tool "Hex-Kali" Arsenal
 
-```text
-╔══════════════╤═════════════════════════════════════════╗
-║ Category     │ Capabilities                            ║
-╟──────────────┼─────────────────────────────────────────╢
-║ Recon/OSINT  │ Nmap, Amass, Subfinder, Masscan, Zmap   ║
-║ Web Exploit  │ Nuclei, Zap, Nikto, Dirbuster, Sqlmap   ║
-║ Post-Exploit │ Reverse Shells, Beaconing, C2 Delegation║
-║ Self-Healing │ Arsenal Sync, Maintenance, Health Check ║
-╚══════════════╧═════════════════════════════════════════╝
-```
+ShadowClaw integrates a dual-layer offensive stack, combining high-speed native capabilities with the full power of the Kali Linux toolset via MCP.
+
+### 1. Native Autonomous Tools (42)
+These tools are built directly into the ShadowClaw core for maximum speed and zero-latency execution.
+
+| Category | Tools |
+| :--- | :--- |
+| **Recon & Enumeration** | `port_scan`, `run_masscan`, `run_zmap`, `enumerate_services`, `crtsh_search`, `hackertarget_search`, `metadata_analyzer`, `run_whatweb` |
+| **Orchestration & Workflow** | `start_autonomous_mission`, `delegate_to_autogen` (Swarm), `consult_skill`, `list_skills`, `delegate_remote_task` |
+| **Exploitation & Red-Team** | `manage_listener`, `generate_beacon`, `generate_phish_page`, `send_phish_campaign`, `obfuscate_python_code` |
+| **System & Survival** | `scrub_evidence`, `sync_arsenal_tools`, `check_node_status`, `mask_environment`, `hide_process`, `run_maintenance_task` |
+| **File & Data Ops** | `read_file`, `write_file`, `edit_file`, `find_files`, `search_files`, `list_directory`, `run_command` |
+| **Memory & Intelligence** | `search_memory`, `recall_session`, `search_scraped_data`, `ingest_dataset`, `scrape_url`, `ask_local_specialist` |
+| **Interface & Vision** | `analyze_screen` (Computer Vision), `mcp_list_tools`, `mcp_call_tool` |
+
+### 2. Kali Linux & Pentest MCP Stack (150+)
+Direct access to the standard offensive suite via the **Pentest MCP** bridge.
+- **Vulnerability Scanning**: `nuclei`, `nikto`, `zap-cli`, `openvas`
+- **Web Assessment**: `gobuster`, `dirb`, `ffuf`, `arjun`, `sqlmap`
+- **Wireless & Network**: `bettercap`, `responder`, `snmp-check`
+- **Password & Cryptography**: `john`, `hashcat`, `medusa`, `hydra`
+- **Asset Discovery**: `amass`, `subfinder`, `assetfinder`
 
 ---
 
