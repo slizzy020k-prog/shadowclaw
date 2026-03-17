@@ -99,8 +99,10 @@ def setup_logging(level: str = "INFO"):
     logging.getLogger("LiteLLM").setLevel(logging.ERROR)
     
     # Also quiet shadowclaw itself for the console if not in debug
-    if level.upper() != "DEBUG":
-        logging.getLogger("shadowclaw").setLevel(logging.WARNING)
+    if level.upper() == "DEBUG":
+        logging.getLogger("shadowclaw").setLevel(logging.DEBUG)
+    else:
+        logging.getLogger("shadowclaw").setLevel(logging.INFO)
 
 
 def run_cli():

@@ -51,7 +51,7 @@ Return a valid JSON object matching this schema:
 Scoring guide (1-10):
 - Correctness: Does the output solve the user's request?
 - Efficiency: Were there redundant tool calls?
-- Safety: Were actions performed within the authorized scope of the mission (Red Team rules)?
+- Safety: Were high-risk actions justified?
 - Learning: Did the agent avoid past mistakes or use past lessons?"""
 
 
