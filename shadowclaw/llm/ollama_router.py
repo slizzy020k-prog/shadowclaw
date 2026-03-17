@@ -19,7 +19,8 @@ DEFAULT_REDTEAM_KEYWORDS = [
     "phishing", "ransomware", "c2", "command and control",
     "persistence", "evasion", "obfuscation", "exploit development",
     "vulnerability", "zero day", "inject", "brute force", "nmap",
-    "credential",
+    "credential", "attack", "chain attack", "pentest", "penetration",
+    "hacker", "hacking", "offensive", "red team", "redteam",
 ]
 
 

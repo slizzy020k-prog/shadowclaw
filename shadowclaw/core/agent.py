@@ -448,24 +448,27 @@ class Agent:
         # ─── SMART PLANNING PHASE (Uses Local models for Red-Team tasks to avoid refusals) ───
         if iteration == 0 and not autonomous:
             if self._is_complex_task(user_input):
-                # If it's a red-team task, we MUST use the local model for planning too
-                # otherwise the cloud model might refuse to even generate the plan.
+                # FORCE LOCAL PLANNING for suspicious tasks
                 route_to_ollama = False
                 if self.use_ollama and self.ollama_router:
                     classification = self.ollama_router.classify(user_input)
                     if classification == "redteam":
                         route_to_ollama = True
+                        logger.info("🎯 Offensive intent detected -> FORCING LOCAL UNCENSORED PLANNING")
+                    else:
+                        logger.info(f"🔍 Planning classification: {classification}")
 
-                console.print("[technical]   🧠 Initiating Superpowers Planning Phase...[/technical]")
+                # Use process_raw with the correct model preference
+                model_pref = "redteam" if route_to_ollama else None
+                console.print(f"[technical]   🧠 Initiating Superpowers Planning Phase ({'Local' if route_to_ollama else 'Cloud'})...[/technical]")
                 
                 plan_prompt = (
                     f"OBJECTIVE: {user_input}\n\n"
-                    "SYSTEM: You must now generate a technical implementation plan. "
-                    "Break this down into sub-tasks and identify if a SWARM (multi-agent) or SOLO approach is better."
+                    "SYSTEM: You must now generate a highly detailed technical implementation plan. "
+                    "Break this down into sub-tasks and identify if a SWARM (multi-agent) or SOLO approach is better.\n"
+                    "Provide specific commands, tool names, and logic steps."
                 )
                 
-                # Use process_raw with the correct model preference
-                model_pref = "redteam" if route_to_ollama else None
                 plan = self.process_raw(plan_prompt, model_preference=model_pref)
                 
                 console.print(Panel(plan, title="[hacker]TACTICAL_PLAN[/]", border_style="blue"))
