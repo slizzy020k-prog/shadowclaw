@@ -69,10 +69,17 @@ class Agent:
 
 
         # ── Initialize LLM (Unified via LiteLLM) ──
+        # Re-prioritize Ollama models if enabled to avoid cloud-based refusals
+        models = config.all_models
+        if config.ollama_enabled:
+            ollama_models = [m for m in models if m.startswith("ollama/")]
+            other_models = [m for m in models if not m.startswith("ollama/")]
+            models = ollama_models + other_models
+            
         self.router = LiteLLMRouter(config=config.llm)
         self.model_cycler = ModelCycler(
             router=self.router,
-            models=config.all_models,
+            models=models,
         )
         
         # ── Initialize Ollama Router (RedTeam Classification) ──
@@ -432,25 +439,12 @@ class Agent:
                 self.sqlite.save_message(self.session_id, "assistant", str(result))
                 return str(result)
 
-        # ─── MANDATORY PLANNING PHASE (Stage: PLAN) ───
-        if iteration == 0 and not autonomous:
-            if self._is_complex_task(user_input):
-                console.print("[technical]   🧠 Initiating Superpowers Planning Phase...[/technical]")
-                # Automatically consult the 'writing-plans' skill or equivalent strategy
-                plan_prompt = (
-                    f"OBJECTIVE: {user_input}\n\n"
-                    "SYSTEM: You must now generate a technical implementation plan. "
-                    "Consult the 'writing-plans' Superpower methodology if needed. "
-                    "Break this down into sub-tasks and identify if a SWARM (multi-agent) or SOLO approach is better."
-                )
-                # Use process_raw to get a quick plan without launching tool loops yet
-                plan = self.process_raw(plan_prompt)
-                console.print(Panel(plan, title="[hacker]TACTICAL_PLAN[/]", border_style="blue"))
-                # Inject this plan into the message history so subsequent turns follow it
-                self.messages.append({"role": "system", "content": f"CURRENT_PLAN: {plan}"})
-            else:
-                # Lightweight hint for the LLM to skip the plan and just answer/execute
-                self.messages.append({"role": "system", "content": "CONTEXT: Simple request detected. Execute directly without multi-step planning UI."})
+        # ─── OPTIONAL PLANNING PHASE (Disabled by default to restore 'straight away' behavior) ───
+        # Note: Planning still happens if the LLM decides to use the 'writing-plans' tool
+        # but we no longer force a mandatory separate LLM call before every mission.
+        # if iteration == 0 and not autonomous:
+        #     if self._is_complex_task(user_input):
+        #         ...
 
         while iteration < max_iter:
             iteration += 1
@@ -522,15 +516,26 @@ class Agent:
 
             with think_ctx:
                 try:
-                    # Use unified model cycler
-                    response = self.model_cycler.chat(
-                        messages=all_messages,
-                        tools=self.tools.schemas if self.tools.schemas else None,
-                        temperature=self.config.llm.get("temperature", 0.7),
-                        max_tokens=self.config.llm.get("max_tokens", 16384),
-                        stream=True, # Enable streaming for consistency
-                        stream_callback=stream_token if not self.autonomous_pilot else None,
-                    )
+                    # LOCAL-FIRST ROUTING: If route_to_ollama is true, use ollama_router directly
+                    if route_to_ollama and self.ollama_router:
+                         response = self.ollama_router.chat(
+                            messages=all_messages,
+                            tools=self.tools.schemas if self.tools.schemas else None,
+                            temperature=self.config.llm.get("temperature", 0.7),
+                            max_tokens=self.config.llm.get("max_tokens", 16384),
+                            stream=True,
+                            stream_callback=stream_token if not self.autonomous_pilot else None,
+                        )
+                    else:
+                        # Otherwise use unified model cycler (Cloud-first/Mixed)
+                        response = self.model_cycler.chat(
+                            messages=all_messages,
+                            tools=self.tools.schemas if self.tools.schemas else None,
+                            temperature=self.config.llm.get("temperature", 0.7),
+                            max_tokens=self.config.llm.get("max_tokens", 16384),
+                            stream=True,
+                            stream_callback=stream_token if not self.autonomous_pilot else None,
+                        )
                 except Exception as e:
                     error_msg = f"❌ All models in cycle failed via LiteLLM: {e}"
                     logger.error(error_msg)
