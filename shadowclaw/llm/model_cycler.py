@@ -18,11 +18,17 @@ class ModelCycler:
 
     @property
     def current_model(self) -> str:
-        return self.models[self.current_index]
+        """Get the currently active model name with index bounds safety."""
+        if not self.models:
+            raise ValueError("Model list is empty")
+        # Ensure index is within bounds (handles runtime list changes)
+        safe_index = self.current_index % len(self.models)
+        return self.models[safe_index]
 
     def _advance(self):
-        """Move to next model in the chain."""
+        """Move to next model in the chain with bounds safety."""
         old = self.current_model
+        # Ensure we stay in bounds even if models list changed
         self.current_index = (self.current_index + 1) % len(self.models)
         logger.info(f"Model cycler: {old} → {self.current_model}")
 

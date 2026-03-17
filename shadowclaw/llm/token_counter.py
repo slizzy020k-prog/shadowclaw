@@ -18,7 +18,7 @@ MODEL_CONTEXT_LIMITS = {
     "google/gemini": 32768,        # Conservative for free-tier gems
     "arcee-ai/trinity": 16384,
     "step-3.5": 32768,
-    "nu11secur1ty": 8192,
+    "nu11secur1ty": 32768,         # Increased from 8192
     "qwen3.5-uncensored": 32768,
 }
 
@@ -103,7 +103,7 @@ def trim_messages(
     
     logger.warning(
         f"Token budget exceeded: {current_tokens}/{budget} (Limit: {max_tokens}). "
-        f"Trimming session history..."
+        f"Performing AGGRESSIVE session trimming..."
     )
     
     system_msgs = []
@@ -116,12 +116,20 @@ def trim_messages(
     if len(remaining) <= preserve_last_n:
         return system_msgs + remaining
     
-    tail = remaining[-preserve_last_n:]
-    middle = remaining[:-preserve_last_n]
+    # V2.2: Dynamic preservation. If we have a massive history, 
+    # we reduce 'tail' size to ensure the budget is met.
+    tail_size = min(preserve_last_n, len(remaining) // 2)
+    tail = remaining[-tail_size:]
+    middle = remaining[:-tail_size]
     
+    # Aggressively pop from the front of 'middle' (oldest non-system context)
     while middle and count_message_tokens(system_msgs + middle + tail) > budget:
         middle.pop(0)
     
+    # Final check: If still over budget, shrink the tail
+    while tail and count_message_tokens(system_msgs + tail) > budget:
+        tail.pop(0)
+
     result = system_msgs + middle + tail
-    logger.info(f"Trimmed to {len(result)} messages ({count_message_tokens(result)} tokens)")
+    logger.info(f"Aggressively trimmed to {len(result)} messages ({count_message_tokens(result)} tokens)")
     return result

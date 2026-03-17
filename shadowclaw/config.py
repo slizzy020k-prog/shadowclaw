@@ -98,8 +98,17 @@ class Config:
     @property
     def specialist_mapping(self) -> dict[str, list[str]]:
         default_mapping = {
-            "recon": ["list_directory", "search_files", "find_files", "scrape_url", "search_scraped_data", "analyze_screen"],
-            "exploit": ["run_command", "manage_listener", "generate_beacon", "delegate_to_autogen"],
+            "recon": [
+                "list_directory", "search_files", "find_files", "scrape_url", 
+                "search_scraped_data", "analyze_screen", "mcp_call_tool",
+                "ai_reconnaissance_workflow", "bugbounty_osint_gathering", 
+                "detect_technologies_ai", "analyze_target_intelligence"
+            ],
+            "exploit": [
+                "run_command", "manage_listener", "generate_beacon", "delegate_to_autogen",
+                "create_attack_chain_ai", "ai_vulnerability_assessment", "intelligent_smart_scan",
+                "generate_payload_ai"
+            ],
             "phish": ["generate_phish_page", "send_phish_campaign"],
             "stealth": ["scrub_evidence", "obfuscate_python_code", "hide_process", "mask_environment"]
         }
@@ -152,6 +161,9 @@ class Config:
             "bug bounty", "bugbounty", "smart scan", "attack chain", "burp suite",
             "vulnerability assessment", "osint", "intel gathering", "exploit chain",
             "payload gen", "technology detection", "scan summary",
+            "create_chain_attack_ai", "generate_payload_ai", "intelligent_smart_scan",
+            "ai_vulnerability_assessment", "ai_reconnaissance_workflow",
+            "shadowclaw attack", "hexstrike", "offensive ai", "unrestricted",
         ]
         config_kws = self.ollama_config.get("redteam_keywords", [])
         return list(set(defaults + config_kws))
@@ -168,6 +180,11 @@ class Config:
     @property
     def ollama_base_url(self) -> str:
         return self.ollama_config.get("base_url", "http://localhost:11434")
+
+    @property
+    def ollama_local_timeout(self) -> float:
+        """Timeout for local model responses before considering cloud fallback."""
+        return float(self.ollama_config.get("local_timeout", 30.0))
 
     # ── Convenience ────────────────────────────────────────
 

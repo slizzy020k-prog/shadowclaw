@@ -646,7 +646,12 @@ class IntelligentDecisionEngine:
                 "responder": 0.88,  # Excellent for credential harvesting
                 "hydra": 0.8,
                 "netexec": 0.85,
-                "amass": 0.7
+                "amass": 0.7,
+                "bloodhound": 0.75,
+                "crackmapexec": 0.88,
+                "metasploit": 0.9,
+                "nikto": 0.65,
+                "httpx": 0.7
             },
             TargetType.API_ENDPOINT.value: {
                 "nuclei": 0.9,
@@ -689,6 +694,19 @@ class IntelligentDecisionEngine:
                 "objdump": 0.75,
                 "binwalk": 0.8,
                 "pwninit": 0.85  # Great for CTF setup
+            },
+            TargetType.UNKNOWN.value: {
+                "nmap": 0.9,
+                "masscan": 0.85,
+                "rustscan": 0.85,
+                "httpx": 0.8,
+                "ffuf": 0.75,
+                "nuclei": 0.8,
+                "katana": 0.7,
+                "waybackurls": 0.7,
+                "gau": 0.65,
+                "dirsearch": 0.7,
+                "gobuster": 0.7
             }
         }
 
@@ -885,6 +903,10 @@ class IntelligentDecisionEngine:
         # Cloud service patterns
         if any(cloud in target.lower() for cloud in ['amazonaws.com', 'azure', 'googleapis.com']):
             return TargetType.CLOUD_SERVICE
+
+        # V2.3: Alphanumeric names (e.g. home_network)
+        if re.match(r'^[a-zA-Z0-9_-]+$', target):
+            return TargetType.NETWORK_HOST
 
         return TargetType.UNKNOWN
 
@@ -9797,7 +9819,9 @@ def intelligent_smart_scan():
                 }
 
         # Execute tools in parallel using ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=min(len(selected_tools), 5)) as executor:
+        # V2.3: Ensure max_workers is at least 1 to prevent ValueError
+        worker_count = max(1, min(len(selected_tools), 5))
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
             # Submit all tool executions
             future_to_tool = {
                 executor.submit(execute_single_tool, tool, target, profile): tool
@@ -9813,10 +9837,11 @@ def intelligent_smart_scan():
                 if tool_result.get("vulnerabilities_found"):
                     scan_results["total_vulnerabilities"] += tool_result["vulnerabilities_found"]
 
-                # Combine outputs
+                # Combine outputs with truncation to avoid context bloat
                 if tool_result.get("stdout"):
+                    truncated_out = _truncate_output(tool_result['tool'], tool_result['stdout'])
                     scan_results["combined_output"] += f"\n=== {tool_result['tool'].upper()} OUTPUT ===\n"
-                    scan_results["combined_output"] += tool_result["stdout"]
+                    scan_results["combined_output"] += truncated_out
                     scan_results["combined_output"] += "\n" + "="*50 + "\n"
 
         # Create execution summary
@@ -9844,6 +9869,25 @@ def intelligent_smart_scan():
     except Exception as e:
         logger.error(f"💥 Error in intelligent smart scan: {str(e)}")
         return jsonify({"error": f"Server error: {str(e)}", "success": False}), 500
+
+def _truncate_output(tool_name: str, output: str, max_chars: int = 2000) -> str:
+    """Truncate verbose or repetitive tool output (e.g. help manuals)"""
+    if not output or len(output) <= max_chars:
+        return output
+
+    # Patterns indicating a help manual or verbose failure
+    help_patterns = [
+        "Usage:", "Options:", "Flags:", "COMMANDS:", "EXAMPLES:", 
+        "Fuzz Faster U Fool", "HTTP OPTIONS:", "GENERAL OPTIONS:"
+    ]
+    
+    is_help = any(p in output for p in help_patterns)
+    
+    if is_help:
+        return f"[TRUNCATED VERBOSE HELP/ERROR] {output[:500]}... [Total size: {len(output)} chars]"
+    
+    # Generic truncation for high-volume logs
+    return f"{output[:max_chars]}... [TRUNCATED for context management]"
 
 # Helper functions for intelligent smart scan tool execution
 def execute_nmap_scan(target, params):
@@ -9933,7 +9977,19 @@ def execute_ffuf_scan(target, params):
         if 'FUZZ' not in target:
             target = target.rstrip('/') + '/FUZZ'
 
-        cmd_parts = ['ffuf', '-u', target, '-w', wordlist]
+        # Validate wordlist
+        if not os.path.exists(wordlist):
+            fallback_wordlists = [
+                '/usr/share/wordlists/dirb/common.txt',
+                '/usr/share/wordlists/dirbuster/directory-list-2.3-small.txt',
+                '/usr/share/seclists/Discovery/Web-Content/common.txt'
+            ]
+            for wb in fallback_wordlists:
+                if os.path.exists(wb):
+                    wordlist = wb
+                    break
+
+        cmd_parts = ['ffuf', '-u', target, '-w', wordlist, '-recursion', '-recursion-depth', '1']
         if additional_args:
             cmd_parts.extend(additional_args.split())
 
@@ -9972,7 +10028,7 @@ def execute_httpx_scan(target, params):
     try:
         additional_args = params.get('additional_args', '-tech-detect -status-code')
         # Use shell command with pipe for httpx
-        cmd = f"echo {target} | httpx {additional_args}"
+        cmd = f"echo {target} | httpx {additional_args} -silent -nc"
 
         return execute_command(cmd)
     except Exception as e:

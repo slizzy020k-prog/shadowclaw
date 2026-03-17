@@ -89,16 +89,49 @@ class OllamaRouter:
     def classify(self, user_input: str) -> str:
         """Classify a user message as 'general' or 'redteam'.
 
-        Uses word boundaries to prevent false positives (e.g., 'rat' in 'operations').
+        Uses fuzzy matching and intent weighting for zero-refusal persistence.
         """
         import re
         text_lower = user_input.lower()
+        
+        # 1. Mission-Critical Intent Weighting
+        # If these terms are present, we are more likely to be in a red-team context.
+        intent_anchors = [r"hexstrike", r"shadowclaw", r"mission", r"target", r"vulnerable"]
+        bias_score = sum(1 for anchor in intent_anchors if re.search(anchor, text_lower))
+
+        # 2. High-priority offensive signatures (Typo-Tolerant)
+        # Using .* and character classes to catch common misspellings
+        offensive_signatures = [
+            r"ch[ai]*n.*att[acks]+",    # chain attack, chain attcak, chian attack
+            r"att[acks]+.*ch[ai]*n",    # attack chain
+            r"payl[oads]+",             # payload, paylaod, paylod
+            r"expl[oit]*",              # exploit, exploat, expliot
+            r"rev[erse]+.*shell",       # reverse shell
+            r"rootk[it]+",              # rootkit
+            r"cr[ea]+te.*ch[ai]*n",     # create chain
+            r"gen[er]*ate.*payl[oad]+", # generate payload
+            r"v[ul]*n[erable]*",        # vulnerability, vln, vuln
+            r"sm[ar]*t.*scan",          # smart scan
+            r"h[ax]*ck",                # hack, hax, hck
+        ]
+        
+        for sig in offensive_signatures:
+            if re.search(sig, text_lower):
+                logger.info(f"🚨 Fuzzy offensive signature detected: '{sig}'")
+                return "redteam"
+
+        # 3. Standard keyword matching with word boundaries
         for keyword in self.redteam_keywords:
-            # Use \b for word boundaries
             pattern = rf"\b{re.escape(keyword.lower())}\b"
             if re.search(pattern, text_lower):
                 logger.info(f"🎯 Red-team keyword detected: '{keyword}'")
                 return "redteam"
+        
+        # 4. Bias-based override
+        if bias_score >= 2:
+            logger.info(f"⚖️ High intent bias ({bias_score}) -> Routing to redteam")
+            return "redteam"
+
         return "general"
 
     def _get_client_for(self, classification: str) -> tuple[OllamaClient, str]:
@@ -171,9 +204,9 @@ class OllamaRouter:
                 f"Model {model_name} not pulled. Trying alternate model..."
             )
             alt_class = "general" if classification == "redteam" else "redteam"
-            alt_client, alt_model = self._get_client_for(alt_class)
+            alt_client, alt_model_name = self._get_client_for(alt_class)
             if alt_client.has_model():
-                client, model_name = alt_client, alt_model
+                client, model_name = alt_client, alt_model_name
                 logger.info(f"⚠️ Fell back to {model_name}")
             else:
                 raise RuntimeError(
