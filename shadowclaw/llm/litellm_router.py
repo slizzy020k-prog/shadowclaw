@@ -6,12 +6,10 @@ from typing import Any, Optional
 
 try:
     import litellm
-    import weave
     from litellm import completion, RateLimitError, ServiceUnavailableError
 except ImportError:
     # Fallback to direct client logic if litellm is not installed
     litellm = None
-    weave = None
 
 logger = logging.getLogger("shadowclaw.llm")
 
@@ -27,13 +25,6 @@ class LiteLLMRouter:
         self.config = config
         self.ollama_base = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         self.openrouter_key = os.getenv("OPENROUTER_API_KEY")
-        
-        if weave:
-            try:
-                weave.init("shadowclaw-supercharge")
-                logger.info("W&B Weave tracing initialized.")
-            except Exception as e:
-                logger.warning(f"Weave init failed: {e}")
 
     def chat(
         self,
