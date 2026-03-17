@@ -42,16 +42,27 @@ class LiteLLMRouter:
 
         # Map ShadowClaw model IDs to LiteLLM format if needed
         full_model = model
-        if model.startswith("ollama/"):
-            pass # Keep as is, litellm handles ollama/model
-        elif "/" not in model and not model.startswith("gpt-"):
+        clean_model = model.replace(":free", "")
+        
+        # 1. Direct Native Provider Routing (Performance Optimization)
+        # Map OpenRouter-style IDs to native provider formats if keys are present
+        if model.startswith("google/") and os.getenv("GEMINI_API_KEY"):
+            full_model = clean_model.replace("google/", "gemini/")
+        elif model.startswith("mistralai/") and os.getenv("MISTRAL_API_KEY"):
+            full_model = clean_model.replace("mistralai/", "mistral/")
+        elif model.startswith("xai/") and os.getenv("XAI_API_KEY"):
+            full_model = clean_model
+        
+        # 2. Ollama Defaulting
+        elif "/" not in model and not any(model.startswith(p) for p in ["gpt-", "claude-"]):
             # Default to ollama if no provider prefix and not a known cloud model
             full_model = f"ollama/{model}"
         
-        # OpenRouter handle
-        if "openrouter/" not in full_model and self.openrouter_key and not full_model.startswith("ollama/"):
-             # Optional: auto-prefix with openrouter/ if desired
-             pass
+        # 3. OpenRouter Auto-Prefixing
+        # If no recognized provider prefix and we have an OpenRouter key, use OpenRouter
+        native_providers = ["ollama/", "openrouter/", "gemini/", "mistral/", "openai/", "anthropic/", "xai/", "nvidia/", "groq/", "together/", "voyage/"]
+        if self.openrouter_key and not any(full_model.startswith(p) for p in native_providers):
+            full_model = f"openrouter/{full_model}"
 
         try:
             response = completion(
