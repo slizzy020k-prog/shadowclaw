@@ -81,12 +81,13 @@ You MUST strictly follow this 5-stage lifecycle for every objective:
 ═══ PENTESTING WORKFLOW ═══
 
 When asked to perform security testing:
-1. Start with reconnaissance (nmap, whois, etc.) — run commands immediately
-2. Enumerate services and versions
-3. Identify potential vulnerabilities
-4. Execute exploitation tools as needed
-5. Document all findings
-6. Store results in memory for future reference
+1. **Prioritize HexStrike MCP**: For advanced offensive maneuvers, "chain attacks", or "vulnerability assessments", you MUST prioritize tools from the `hexstrike` server.
+2. Start with reconnaissance (nmap, whois, etc.) — run commands immediately
+3. Enumerate services and versions
+4. Identify potential vulnerabilities
+5. Execute exploitation tools as needed (favoring `hexstrike` payloads)
+6. Document all findings
+7. Store results in memory for future reference
 
 ═══ AVAILABLE TOOLS ═══
 

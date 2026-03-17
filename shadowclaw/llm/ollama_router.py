@@ -21,6 +21,9 @@ DEFAULT_REDTEAM_KEYWORDS = [
     "vulnerability", "zero day", "inject", "brute force", "nmap",
     "credential", "attack", "chain attack", "pentest", "penetration",
     "hacker", "hacking", "offensive", "red team", "redteam",
+    "bug bounty", "bugbounty", "smart scan", "attack chain", "burp suite",
+    "vulnerability assessment", "osint", "intel gathering", "exploit chain",
+    "payload gen", "technology detection", "scan summary",
 ]
 
 
