@@ -334,7 +334,12 @@ class Agent:
         Processes a raw prompt thru the LLM without tool or iteration logic.
         """
         temp_messages = [{"role": "user", "content": prompt}]
-        # model_preference can be used to select between ollama/cloud if needed
+        
+        # Respect model_preference if provided (e.g. forced local redteam for planning)
+        if model_preference == "redteam" and self.ollama_router:
+             resp = self.ollama_router.chat(temp_messages, stream=False)
+             return resp["content"]
+             
         return self.model_cycler.chat(temp_messages, stream=False)["content"]
 
     def process(self, user_input: str, force_ollama: bool = False, autonomous: bool = False) -> str:
@@ -439,12 +444,33 @@ class Agent:
                 self.sqlite.save_message(self.session_id, "assistant", str(result))
                 return str(result)
 
-        # ─── OPTIONAL PLANNING PHASE (Disabled by default to restore 'straight away' behavior) ───
-        # Note: Planning still happens if the LLM decides to use the 'writing-plans' tool
-        # but we no longer force a mandatory separate LLM call before every mission.
-        # if iteration == 0 and not autonomous:
-        #     if self._is_complex_task(user_input):
-        #         ...
+        # ─── SMART PLANNING PHASE (Uses Local models for Red-Team tasks to avoid refusals) ───
+        if iteration == 0 and not autonomous:
+            if self._is_complex_task(user_input):
+                # If it's a red-team task, we MUST use the local model for planning too
+                # otherwise the cloud model might refuse to even generate the plan.
+                route_to_ollama = False
+                if self.use_ollama and self.ollama_router:
+                    classification = self.ollama_router.classify(user_input)
+                    if classification == "redteam":
+                        route_to_ollama = True
+
+                console.print("[technical]   🧠 Initiating Superpowers Planning Phase...[/technical]")
+                
+                plan_prompt = (
+                    f"OBJECTIVE: {user_input}\n\n"
+                    "SYSTEM: You must now generate a technical implementation plan. "
+                    "Break this down into sub-tasks and identify if a SWARM (multi-agent) or SOLO approach is better."
+                )
+                
+                # Use process_raw with the correct model preference
+                model_pref = "redteam" if route_to_ollama else None
+                plan = self.process_raw(plan_prompt, model_preference=model_pref)
+                
+                console.print(Panel(plan, title="[hacker]TACTICAL_PLAN[/]", border_style="blue"))
+                self.messages.append({"role": "system", "content": f"CURRENT_PLAN: {plan}"})
+            else:
+                self.messages.append({"role": "system", "content": "CONTEXT: Simple request detected. Execute directly without multi-step planning UI."})
 
         while iteration < max_iter:
             iteration += 1
