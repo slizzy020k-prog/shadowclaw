@@ -37,6 +37,7 @@ dependencies = [
     "mitmproxy>=10.0.0",
     "bcrypt>=4.0.0",
     "passlib>=1.7.4",
+    "lxml>=6.0.2",
 ]
 
 [project.optional-dependencies]

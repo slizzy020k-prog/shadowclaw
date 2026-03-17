@@ -68,7 +68,9 @@ if [ "$(printf '%s\n' "3.14" "$PY_VERSION" | sort -V | head -n1)" = "3.14" ]; th
         echo -e "  ${YELLOW}Handling dependency conflict (likely crawl4ai/lxml 5.3). Forced sync active.${NC}"
         pip install -e ".[dev]" --no-deps -q
         # Install core dependencies manually to ensure environment is complete
-        pip install openai qdrant-client crawl4ai scrapling markdownify ag2 agentlightning mcp rich prompt_toolkit pyyaml python-dotenv sentence-transformers aiohttp httpx InquirerPy tiktoken -q
+        # We use --no-deps for crawl4ai/scrapling because they pin to older lxml versions that fail on 3.14
+        pip install openai qdrant-client markdownify ag2 agentlightning mcp rich prompt_toolkit pyyaml python-dotenv sentence-transformers aiohttp httpx InquirerPy tiktoken -q
+        pip install crawl4ai scrapling --no-deps -q
     fi
     pip install "lxml>=6.0.2" -q
 else
