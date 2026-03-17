@@ -2,7 +2,6 @@
 
 import logging
 from typing import Any, List, Optional
-from langchain_community.tools import BaseTool
 
 logger = logging.getLogger("shadowclaw.tools")
 
@@ -12,7 +11,7 @@ TOOL_HANDLERS = {}
 class LangChainWrapper:
     """Wraps LangChain tools into ShadowClaw format."""
     
-    def __init__(self, tools: List[BaseTool]):
+    def __init__(self, tools: List[Any]):
         self.tools = {t.name: t for t in tools}
         
     def get_schemas(self) -> List[dict]:
@@ -54,8 +53,12 @@ class LangChainWrapper:
         return handlers
 
 # Example initialization with some common community tools
-# Note: In a real scenario, we might want to load these dynamically based on config
 try:
+    import warnings
+    # Suppress the LangChain Pydantic V1 compatibility warning for Python 3.14
+    warnings.filterwarnings("ignore", message="Core Pydantic V1 functionality isn't compatible with Python 3.14")
+    
+    from langchain_community.tools import BaseTool
     from langchain_community.tools.ddg_search.tool import DuckDuckGoSearchRun
     from langchain_community.tools.wikipedia.tool import WikipediaQueryRun
     from langchain_community.utilities.wikipedia import WikipediaAPIWrapper
@@ -68,7 +71,7 @@ try:
     TOOL_SCHEMAS = _wrapped.get_schemas()
     TOOL_HANDLERS = _wrapped.get_handlers()
     logger.info(f"Loaded {len(TOOL_SCHEMAS)} LangChain community tools.")
-except ImportError:
-    logger.warning("LangChain community tools not found. Wrapper inactive.")
+except ImportError as e:
+    logger.warning(f"LangChain community tools not found or incomplete: {e}. Wrapper inactive.")
 except Exception as e:
     logger.error(f"Failed to initialize LangChain wrapper: {e}")

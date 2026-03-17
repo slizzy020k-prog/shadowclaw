@@ -1,9 +1,11 @@
-"""Entry point for ShadowClaw: python -m shadowclaw"""
-
 import argparse
 import multiprocessing
 import sys
 import time
+import warnings
+
+# Suppress persistent RequestsDependencyWarning about urllib3/chardet mismatch
+warnings.filterwarnings("ignore", message=".*urllib3.*or chardet.*doesn't match a supported version!")
 
 from rich.console import Console
 from rich.table import Table
