@@ -10,12 +10,20 @@ import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 
-from autogen_agentchat.agents import AssistantAgent
-from autogen_agentchat.ui import Console
-from autogen_agentchat.teams import RoundRobinGroupChat
-from autogen_agentchat.conditions import TextMentionTermination
-from autogen_ext.models.openai import OpenAIChatCompletionClient
-from autogen_core.tools import FunctionTool
+try:
+    from autogen_agentchat.agents import AssistantAgent
+    from autogen_agentchat.ui import Console
+    from autogen_agentchat.teams import RoundRobinGroupChat
+    from autogen_agentchat.conditions import TextMentionTermination
+    from autogen_ext.models.openai import OpenAIChatCompletionClient
+    from autogen_core.tools import FunctionTool
+except ImportError as e:
+    import logging
+    logging.error(f"Failed to import modern AutoGen components: {e}. "
+                  "Ensure 'autogen-agentchat' and 'autogen-ext' are installed.")
+    # Fallback placeholders to prevent immediate crash if not used right away
+    AssistantAgent = Console = RoundRobinGroupChat = TextMentionTermination = \
+    OpenAIChatCompletionClient = FunctionTool = None
 
 from rich.live import Live
 from shadowclaw.config import Config

@@ -186,6 +186,11 @@ def start_server(host: str = "0.0.0.0", port: int = 8000):
     uvicorn.run(app, host=host, port=port)
 
 
+def start_server_background(port: int):
+    """Helper for multiprocessing — must be top-level importable."""
+    start_server(port=port)
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="ShadowClaw API Server")

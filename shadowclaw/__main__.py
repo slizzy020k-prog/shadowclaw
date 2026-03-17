@@ -11,11 +11,6 @@ from rich.table import Table
 console = Console()
 
 
-def _start_server_process(port: int):
-    """Import and start the server — called only inside the spawned process."""
-    from .api.server import start_server
-    start_server(port=port)
-
 
 def display_system_status(port: int):
     """Check and display the status of all sub-services."""
@@ -76,8 +71,9 @@ def main():
 
     # Default Mode: Background API Server + Foreground CLI
     if not args.no_api:
+        from .api.server import start_server_background
         server_process = multiprocessing.Process(
-            target=_start_server_process,
+            target=start_server_background,
             args=(args.port,),
             daemon=True
         )
@@ -91,9 +87,10 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.platform != "win32":
+    # Use 'spawn' only on Windows/macOS; Linux 'fork' is faster and avoids attribute errors for local targets
+    if sys.platform == "win32":
         try:
             multiprocessing.set_start_method("spawn", force=True)
         except RuntimeError:
-            pass  # Already set
+            pass
     main()
