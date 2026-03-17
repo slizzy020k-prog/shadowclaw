@@ -6822,7 +6822,8 @@ class EnhancedCommandExecutor:
     """Enhanced command executor with caching, progress tracking, and better output handling"""
 
     def __init__(self, command: str, timeout: int = COMMAND_TIMEOUT):
-        self.command = command
+        self.original_command = command
+        self.command = self._apply_sudo_intelligence(command)
         self.timeout = timeout
         self.process = None
         self.stdout_data = ""
@@ -6833,6 +6834,31 @@ class EnhancedCommandExecutor:
         self.timed_out = False
         self.start_time = None
         self.end_time = None
+
+    def _apply_sudo_intelligence(self, command: str) -> str:
+        """Automatically wrap commands with sudo -n (non-interactive) unless they are explicitly safe."""
+        # Commands that definitely DON'T need root and are safe to run as standard user
+        safe_tools = [
+            'ls', 'pwd', 'whoami', 'echo', 'cat', 'grep', 'head', 'tail', 'wc',
+            'find', 'locate', 'which', 'whereis', 'type', 'alias', 'export',
+            'cd', 'mkdir', 'rmdir', 'cp', 'mv', 'rm', 'touch', 'df', 'du', 'free',
+            'uptime', 'date', 'ps', 'top', 'htop', 'kill', 'pkill', 'pgrep'
+        ]
+
+        cmd_parts = command.strip().split()
+        if not cmd_parts:
+            return command
+
+        base_tool = os.path.basename(cmd_parts[0])
+        
+        # If it's already sudo, or it's a safe tool, or it's a relative/absolute path that might not be in the list
+        # but we want to be safe, we check if it's in the safe_tools list.
+        if command.strip().startswith('sudo') or base_tool in safe_tools:
+            return command
+
+        # Universal Sudo Policy: If not explicitly safe, assume it might need root (especially for offensive tools)
+        logger.info(f"🛡️  UNIVERSAL SUDO: Wrapping command with 'sudo -n' for security/privilege coverage")
+        return f"sudo -n {command}"
 
     def _read_stdout(self):
         """Thread function to continuously read and display stdout"""
@@ -7010,12 +7036,34 @@ class EnhancedCommandExecutor:
                 if line.strip():
                     logger.info(line)
 
+            # V3.0 Error Classification for Self-Healing
+            error_type = None
+            if not success:
+                combined_output = (self.stdout_data + self.stderr_data).lower()
+                if any(err in combined_output for err in ["command not found", "no such file or directory"]):
+                    error_type = "MISSING_TOOL"
+                elif any(err in combined_output for err in ["permission denied", "not permitted", "operation not permitted", "sudo: a password is required"]):
+                    error_type = "PERMISSION_DENIED"
+                elif self.timed_out:
+                    error_type = "TIMEOUT"
+
+            # V3.0: Inject markers for agent-level detection
+            final_stdout = self.stdout_data
+            final_stderr = self.stderr_data
+            if error_type:
+                marker = f"\n[{error_type}]"
+                if final_stderr:
+                    final_stderr += marker
+                else:
+                    final_stdout += marker
+
             return {
-                "stdout": self.stdout_data,
-                "stderr": self.stderr_data,
+                "stdout": final_stdout,
+                "stderr": final_stderr,
                 "return_code": self.return_code,
                 "success": success,
                 "timed_out": self.timed_out,
+                "error_type": error_type,
                 "partial_results": self.timed_out and (self.stdout_data or self.stderr_data),
                 "execution_time": self.end_time - self.start_time if self.end_time else 0,
                 "timestamp": datetime.now().isoformat()

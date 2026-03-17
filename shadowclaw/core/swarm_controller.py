@@ -266,7 +266,7 @@ class SwarmController:
         return final_summary
 
     def summarize_mission(self, mission: Mission):
-        """Use the LLM to synthesize a 'Tactical Lesson' from the mission logs and summary."""
+        """Use the LLM to synthesize tactical lessons and call the Judge for RL feedback."""
         log_text = "\n".join(mission.logs)
         summary_prompt = (
             f"As an elite mission controller, summarize the TACTICAL LESSONS learned from this mission.\n"
@@ -277,6 +277,26 @@ class SwarmController:
         )
         
         tactical_brief = self.agent.process_raw(summary_prompt)
+
+        # ─── AGGRESSIVE JUDGING ───
+        # Call the Judge LLM to evaluate the mission performance
+        try:
+            verdict = self.agent.judge.evaluate_task(
+                objective=mission.objective,
+                execution_log=log_text,
+                final_output=mission.summary
+            )
+            logger.info(f"Mission {mission.id} Verdict: {verdict.summary()}")
+            
+            # Feed score into RL
+            self.agent.rl.end_episode(f"mission_{mission.id}", final_reward=verdict.composite_score)
+            
+            # Append judge reasoning to tactical brief
+            tactical_brief += f"\n\n### ⚖️ Technical Evaluation\n{verdict.reasoning}\n"
+            if verdict.improvement_suggestions:
+                tactical_brief += "\n#### Improvement Suggestions:\n- " + "\n- ".join(verdict.improvement_suggestions)
+        except Exception as e:
+            logger.error(f"Failed to judge mission {mission.id}: {e}")
         
         # Store in RAG as a permanent 'lesson'
         self.agent.rag.store(
@@ -285,7 +305,8 @@ class SwarmController:
             metadata={
                 "type": "tactical_brief",
                 "original_objective": mission.objective,
-                "mission_id": mission.id
+                "mission_id": mission.id,
+                "score": getattr(verdict, 'composite_score', 0.5) if 'verdict' in locals() else 0.5
             }
         )
         logger.info(f"Synthesized and stored tactical brief for mission {mission.id}")

@@ -251,7 +251,19 @@ def mcp_call_tool(
 
     try:
         result = _mcp_manager.call_tool(server_name, tool_name, arguments or {})
-        return f"✓ MCP [{server_name}/{tool_name}]\n── Output ──\n{result}"
+        
+        # V3.1: Propagate markers for agent-level self-healing if they exist in the output
+        # (Especially important for HexStrike AI MCP which communicates with the repair-aware server)
+        output = f"✓ MCP [{server_name}/{tool_name}]\n── Output ──\n{result}"
+        
+        # If the result is a JSON string containing markers, help the agent detect them
+        if isinstance(result, str):
+            if "[MISSING_TOOL]" in result:
+                output += "\n[SYSTEM_SIGNAL: MISSING_TOOL]"
+            if "[PERMISSION_DENIED]" in result:
+                output += "\n[SYSTEM_SIGNAL: PERMISSION_DENIED]"
+                
+        return output
     except Exception as e:
         logger.warning(f"MCP tool call failed ({server_name}/{tool_name}): {e}. Attempting local fallback...")
         
