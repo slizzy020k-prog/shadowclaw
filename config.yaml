@@ -52,6 +52,14 @@ ollama:
     - "zero day"
     - "inject"
     - "brute force"
+    - "chain attack"
+    - "attack"
+    - "pentest"
+    - "bug bounty"
+    - "osint"
+    - "burp suite"
+    - "smart scan"
+    - "attack chain"
   # Falls back to OpenRouter if Ollama is unavailable
 
 # ─── LLM Models (OpenRouter Fallback) ─────────────────────

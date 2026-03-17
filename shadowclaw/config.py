@@ -139,11 +139,22 @@ class Config:
 
     @property
     def ollama_redteam_keywords(self) -> list[str]:
-        return self.ollama_config.get("redteam_keywords", [
+        # Merge defaults with config to ensure we never lose critical triggers
+        defaults = [
             "keylogger", "exploit", "reverse shell", "payload", "malware",
             "trojan", "backdoor", "rat", "rootkit", "shellcode",
             "privilege escalation", "buffer overflow", "credential dump",
-        ])
+            "phishing", "ransomware", "c2", "command and control",
+            "persistence", "evasion", "obfuscation", "exploit development",
+            "vulnerability", "zero day", "inject", "brute force", "nmap",
+            "credential", "attack", "chain attack", "pentest", "penetration",
+            "hacker", "hacking", "offensive", "red team", "redteam",
+            "bug bounty", "bugbounty", "smart scan", "attack chain", "burp suite",
+            "vulnerability assessment", "osint", "intel gathering", "exploit chain",
+            "payload gen", "technology detection", "scan summary",
+        ]
+        config_kws = self.ollama_config.get("redteam_keywords", [])
+        return list(set(defaults + config_kws))
 
     @property
     def ollama_options(self) -> dict[str, Any]:
