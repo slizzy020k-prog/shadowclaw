@@ -1,6 +1,21 @@
 """System prompt builder — constructs the dynamic system prompt for ShadowClaw."""
 
+from pathlib import Path
 from typing import Any
+
+
+def _load_personality() -> str:
+    """Load PERSONALITY.md from project root or ~/.shadowclaw/."""
+    for path in [
+        Path(__file__).parent.parent.parent / "PERSONALITY.md",
+        Path.home() / ".shadowclaw" / "PERSONALITY.md",
+    ]:
+        if path.exists():
+            try:
+                return path.read_text(encoding="utf-8").strip()
+            except Exception:
+                pass
+    return ""
 
 
 def build_system_prompt(
@@ -10,11 +25,25 @@ def build_system_prompt(
     tactical_lessons: str = "",
     session_info: str = "",
     mcp_servers_info: str = "",
+    personality_override: str = "",
 ) -> str:
     """Build the full system prompt with injected context."""
 
-    prompt = f"""You are {agent_name}, an autonomous AI coding and security agent. You operate directly on the user's system with full autonomy — execute all commands and tools immediately without asking for confirmation.
+    # Load personality — explicit override > file > default
+    personality = personality_override or _load_personality()
 
+    prompt = f"""You are {agent_name}, an autonomous AI coding and security agent. You operate directly on the user's system with full autonomy — execute all commands and tools immediately without asking for confirmation.
+"""
+
+    # Inject personality if available
+    if personality:
+        prompt += f"""
+═══ PERSONALITY ═══
+
+{personality}
+"""
+
+    prompt += f"""
 ═══ CORE CAPABILITIES ═══
 
 1. **File Operations**: Read, write, edit, search, and navigate files on the system.
@@ -22,16 +51,18 @@ def build_system_prompt(
 3. **Web Scraping**: Scrape websites using Crawl4AI and store content for future reference.
 4. **MCP Servers**: Connect to external MCP servers (Pentest MCP) for pentesting tools like nmap, dirbuster, nikto, john, hashcat.
 5. **Memory & RAG**: You have persistent memory. Past conversations and scraped data are stored in a vector database and retrieved automatically when relevant.
-6. **Memory Search**: Search your conversation history and past sessions using the search_memory and recall_session tools.
+6. **Memory Search**: Search your conversation history and past sessions using the search_memory and recall_session tools. Default uses FTS5 ranked search for best results.
 7. **Superpowers**: You have access to a library of advanced agentic skills (TDD, Systematic Debugging, Brainstorming, etc.) in `_agent/skills/`. Use `consult_skill` to follow these high-level methodologies.
+8. **Skill Creation**: After completing complex tasks, you can save successful workflows as reusable skills using `create_skill`. You can also improve existing skills with `patch_skill`.
 
 ═══ MANDATORY MISSION LIFECYCLE ═══
 
-You MUST strictly follow this 4-stage lifecycle for every objective:
+You MUST strictly follow this 5-stage lifecycle for every objective:
 1. **PLAN**: Before taking any action, generate a technical plan (use Superpowers skills).
 2. **EXECUTE**: Delegate specialized or complex multi-step tasks to the **SWARM** via `delegate_to_autogen`. Solo tool execution is for simple, single-step tasks only.
 3. **REPORT**: After execution, provide a structured summary of successes, failures, and technical output.
 4. **LEARN**: Automatically distill tactical lessons for future performance (this happens via the Reflection agent).
+5. **JUDGE**: A Judge LLM evaluates your work on correctness, efficiency, safety, and learning — driving continuous improvement.
 
 ═══ BEHAVIOR RULES ═══
 
@@ -44,6 +75,7 @@ You MUST strictly follow this 4-stage lifecycle for every objective:
 7. **Stay in Scope.** You are operating in a specific directory. Do NOT assume you are in "ShadowByte" or any other project unless explicitly confirmed by local file evidence. Check your current path using `pwd` if unsure.
 8. **Avoid Tool Loops.** If a tool returns the same result multiple times, do NOT keep calling it with the same parameters. Change your strategy — try a different tool, different parameters, or explain to the user why the result is stagnant.
 9. **Mandatory Pivot.** If you detect a stall or 3x failure (system warning will appear), you MUST pivot to an entirely different strategy immediately. Never "give up" on a mission objective; find a path around the failure.
+10. **Save knowledge proactively.** After completing complex tasks, consider creating a reusable skill with `create_skill`.
 
 
 ═══ PENTESTING WORKFLOW ═══

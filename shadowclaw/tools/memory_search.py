@@ -19,7 +19,8 @@ TOOL_SCHEMAS = [
             "description": (
                 "Search your memory for past conversations, commands, and data. "
                 "Use this when the user asks you to recall, remember, or reference something "
-                "from a previous conversation or session. Searches across ALL sessions."
+                "from a previous conversation or session. Searches across ALL sessions. "
+                "Use search_type 'fts' for ranked full-text search (recommended)."
             ),
             "parameters": {
                 "type": "object",
@@ -30,12 +31,16 @@ TOOL_SCHEMAS = [
                     },
                     "search_type": {
                         "type": "string",
-                        "enum": ["conversations", "sessions", "commands", "all"],
-                        "description": "Type of memory to search (default: all)",
+                        "enum": ["fts", "conversations", "sessions", "commands", "all"],
+                        "description": "Type of memory to search. 'fts' = ranked full-text search (default, recommended). 'all' = legacy keyword search across everything.",
                     },
                     "limit": {
                         "type": "integer",
                         "description": "Max results to return (default: 20)",
+                    },
+                    "summarize": {
+                        "type": "boolean",
+                        "description": "If true, send top results to the LLM for a concise summary (default: false)",
                     },
                 },
                 "required": ["query"],
@@ -75,10 +80,12 @@ TOOL_SCHEMAS = [
 
 def search_memory(
     query: str,
-    search_type: str = "all",
+    search_type: str = "fts",
     limit: int = 20,
+    summarize: bool = False,
     sqlite_store=None,
     rag_pipeline=None,
+    agent=None,
     **kwargs,
 ) -> str:
     """Search memory across conversations, commands, and RAG store."""
@@ -87,7 +94,33 @@ def search_memory(
 
     results_parts = []
 
-    # Search conversations in SQLite
+    # FTS5 ranked full-text search (preferred path)
+    if search_type == "fts":
+        fts_results = sqlite_store.search_fts(query, limit=limit)
+        if fts_results:
+            results_parts.append(f"🔍 Found {len(fts_results)} ranked matches (FTS5):\n")
+            for r in fts_results:
+                session = r.get("session_id", "?")
+                role = r.get("role", "?")
+                snippet = r.get("snippet", "")
+                ts = r.get("timestamp", "?")
+                results_parts.append(f"  [{ts}] Session {session} | {role}: {snippet}")
+
+            # Optional LLM summarization of top results
+            if summarize and agent and hasattr(agent, "process_raw"):
+                try:
+                    raw_text = "\n".join([r.get("snippet", "") for r in fts_results[:5]])
+                    summary = agent.process_raw(
+                        f"Summarize these past conversation excerpts concisely in 2-3 sentences:\n\n{raw_text}"
+                    )
+                    results_parts.append(f"\n📋 Summary: {summary}")
+                except Exception as e:
+                    logger.debug(f"LLM summarization failed: {e}")
+        else:
+            results_parts.append("🔍 No FTS5 matches found.")
+        return "\n".join(results_parts)
+
+    # Search conversations in SQLite (legacy LIKE)
     if search_type in ("conversations", "all"):
         convos = sqlite_store.search_conversations(query, limit=limit)
         if convos:
@@ -116,7 +149,6 @@ def search_memory(
 
     # Search command history
     if search_type in ("commands", "all"):
-        # Search commands across all sessions using the conversations table
         cmds = sqlite_store.search_conversations(query, limit=limit)
         cmd_matches = [c for c in cmds if c.get("role") == "tool"]
         if cmd_matches:

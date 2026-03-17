@@ -1,21 +1,16 @@
-"""Model Cycler — automatic fallback through free OpenRouter models."""
-
 import logging
 import time
 from typing import Any
-
-from openai import APIError, APITimeoutError, RateLimitError
-
-from .openrouter import OpenRouterClient
+from .litellm_router import LiteLLMRouter
 
 logger = logging.getLogger("shadowclaw.llm")
 
 
 class ModelCycler:
-    """Cycles through free OpenRouter models on failure/rate-limit."""
+    """Cycles through models using LiteLLMRouter on failure/rate-limit."""
 
-    def __init__(self, client: OpenRouterClient, models: list[str]):
-        self.client = client
+    def __init__(self, router: LiteLLMRouter, models: list[str]):
+        self.router = router
         self.models = models
         self.current_index = 0
         self._cooldowns: dict[str, float] = {}  # model -> timestamp when cooldown ends
@@ -53,88 +48,43 @@ class ModelCycler:
         tools: list[dict] | None = None,
         temperature: float = 0.7,
         max_tokens: int = 16384,
-        stream: bool = True,
+        stream: bool = False, # LiteLLM router handles stream accumulation if needed
         stream_callback: Any | None = None,
     ) -> dict[str, Any]:
         """
-        Send chat request, automatically cycling through models on failure.
-        If a model doesn't support tools, retries same model without tools.
+        Send chat request via LiteLLM router, automatically cycling on failure.
         """
         attempts = 0
-        max_attempts = len(self.models) * 2  # extra room for tool-fallback retries
+        max_attempts = len(self.models)
         last_error = None
-        tried_without_tools: set[str] = set()
 
         while attempts < max_attempts:
             model = self.current_model
 
-            # Skip models still on cooldown
             if not self._is_cooled_down(model):
-                logger.debug(f"Skipping {model} (on cooldown)")
                 self._advance()
                 attempts += 1
                 continue
 
-            # Decide whether to send tools
-            use_tools = tools
-            if model in tried_without_tools:
-                use_tools = None  # Already failed with tools, try without
-
             try:
-                label = " (no tools)" if use_tools is None and tools else ""
-                logger.info(f"Calling model: {model}{label}")
-                result = self.client.chat(
+                logger.info(f"Calling unified router: {model}")
+                result = self.router.chat(
                     messages=messages,
                     model=model,
-                    tools=use_tools,
+                    tools=tools,
                     temperature=temperature,
                     max_tokens=max_tokens,
                     stream=stream,
-                    stream_callback=stream_callback,
                 )
-                result["model_used"] = model
                 return result
 
-            except RateLimitError as e:
-                logger.warning(f"Rate limited on {model}: {e}")
-                self._set_cooldown(model)
-                last_error = e
-                self._advance()
-                attempts += 1
-
-            except APITimeoutError as e:
-                logger.warning(f"Timeout on {model}: {e}")
-                self._set_cooldown(model)
-                last_error = e
-                self._advance()
-                attempts += 1
-
-            except APIError as e:
-                status = getattr(e, "status_code", None)
-                error_msg = str(e)
-
-                if status in (429, 502, 503):
-                    logger.warning(f"API error {status} on {model}: {e}")
-                    self._set_cooldown(model)
-                elif "tool use" in error_msg.lower() and model not in tried_without_tools:
-                    # Model doesn't support tools — retry same model without tools
-                    logger.info(f"{model} doesn't support tools, retrying without tools")
-                    tried_without_tools.add(model)
-                    attempts += 1
-                    continue  # DON'T advance — retry same model
-                else:
-                    logger.warning(f"API error {status} on {model}, skipping: {e}")
-
-                last_error = e
-                self._advance()
-                attempts += 1
-
             except Exception as e:
-                logger.error(f"Unexpected error on {model}: {e}")
+                logger.warning(f"Router error on {model}: {e}")
+                self._set_cooldown(model)
                 last_error = e
                 self._advance()
                 attempts += 1
 
         raise RuntimeError(
-            f"All {len(self.models)} models failed. Last error: {last_error}"
+            f"All {len(self.models)} models failed via LiteLLM. Last error: {last_error}"
         )

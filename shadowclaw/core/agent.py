@@ -14,9 +14,7 @@ from rich.spinner import Spinner
 from rich.live import Live
 
 from shadowclaw.config import Config
-from shadowclaw.llm.openrouter import OpenRouterClient
-from shadowclaw.llm.ollama_client import OllamaClient
-from shadowclaw.llm.ollama_router import OllamaRouter
+from shadowclaw.llm.litellm_router import LiteLLMRouter
 from shadowclaw.llm.model_cycler import ModelCycler
 from shadowclaw.llm.tool_calling import parse_tool_calls, build_tool_result_message, build_assistant_tool_call_message
 from shadowclaw.llm.token_counter import count_message_tokens, trim_messages, get_context_limit
@@ -35,6 +33,7 @@ from shadowclaw.core.distributed import DistributedWorker
 from shadowclaw.core.swarm_controller import SwarmController
 from shadowclaw.core.tool_selector import ToolSelector
 from shadowclaw.core.stealth import GhostMode
+from shadowclaw.core.judge_llm import JudgeLLM
 
 logger = logging.getLogger("shadowclaw.core")
 console = Console()
@@ -63,50 +62,24 @@ class Agent:
         
         # Guard against infinite loops
         self.tool_history: list[dict[str, Any]] = []
+        self.tool_call_count_this_episode: int = 0
+        self._turn_count: int = 0  # For periodic memory nudge
 
 
-        # ── Initialize LLM ──
-        self.use_ollama = False
-        self.ollama_client = None  # Legacy single-client reference
-        self.ollama_router: OllamaRouter | None = None
-
-        self.llm_client = OpenRouterClient(
-            api_key=config.openrouter_api_key,
-            base_url=config.llm.get("base_url", "https://openrouter.ai/api/v1"),
-        )
+        # ── Initialize LLM (Unified via LiteLLM) ──
+        self.router = LiteLLMRouter(config=config.llm)
         self.model_cycler = ModelCycler(
-            client=self.llm_client,
+            router=self.router,
             models=config.all_models,
         )
-
+        
         # Initialize Swarm Controller (Orchestration)
         self.swarm = SwarmController(self, config)
-        self.active_mission_id: Optional[str] = None
+        self.active_mission_id = None
 
-        # Try Ollama if enabled — dual-model router
+        logger.info("🔥 Unified LLM Routing active (LiteLLM)")
         if config.ollama_enabled:
-            ollama_url = config.ollama_base_url
-            if OllamaRouter.is_available(ollama_url):
-                self.ollama_router = OllamaRouter(
-                    base_url=ollama_url,
-                    general_model=config.ollama_general_model,
-                    redteam_model=config.ollama_redteam_model,
-                    redteam_keywords=config.ollama_redteam_keywords,
-                )
-                model_status = self.ollama_router.check_models()
-                if self.ollama_router.has_any_model():
-                    self.use_ollama = True
-                    for model, available in model_status.items():
-                        status = "✓ pulled" if available else "✗ NOT pulled"
-                        logger.info(f"  Ollama model: {model} [{status}]")
-                    logger.info("🔥 Hybrid Routing active (OpenRouter default + Ollama fallback)")
-                else:
-                    logger.warning("Ollama running but no models pulled. Using OpenRouter.")
-                    logger.warning(f"Pull them with:")
-                    logger.warning(f"  ollama pull {config.ollama_general_model}")
-                    logger.warning(f"  ollama pull {config.ollama_redteam_model}")
-            else:
-                logger.info("Ollama not running. Using OpenRouter.")
+            logger.info("  Ollama integration ready as provider")
 
         # ── Initialize Memory ──
         self.qdrant = QdrantStore(
@@ -134,6 +107,7 @@ class Agent:
 
         # ── Initialize Reflection Agent ──
         self.reflection = ReflectionAgent(self)
+        self.judge = JudgeLLM(self)
         self.harvester = IntelHarvester(self)
         self.remote_worker = None # To be configured via tools/config
 
@@ -149,7 +123,6 @@ class Agent:
             session_id=self.session_id,
             config=self.config,
             agent=self,
-            ollama_router=self.ollama_router,
         )
 
         # ── Sync MCP Tools ──
@@ -172,61 +145,37 @@ class Agent:
         # ── Initialize Stealth ──
         self.stealth = GhostMode(self)
 
-        provider = "Hybrid (OpenRouter+Ollama)" if self.use_ollama else f"OpenRouter ({config.primary_model})"
-        logger.info(f"Agent initialized | Session: {self.session_id} | Provider: {provider}")
+        logger.info(f"Agent initialized | Session: {self.session_id} | Provider: {self.active_provider}")
 
     @property
     def active_provider(self) -> str:
         """Which LLM provider is active."""
-        if self.use_ollama and self.ollama_router:
-            if self.ollama_router._force_model:
-                return self.ollama_router.active_model_info
-            return "Hybrid Auto-Routing (OpenRouter primary, Ollama red-team fallback)"
-        return f"OpenRouter ({self.model_cycler.current_model})"
+        model = self.model_cycler.current_model
+        return f"Unified Router (LiteLLM) | Active: {model}"
 
     def switch_to_ollama(self) -> str:
-        """Switch to Ollama as the LLM provider."""
-        if not self.ollama_router:
-            ollama_url = self.config.ollama_base_url
-            if OllamaRouter.is_available(ollama_url):
-                self.ollama_router = OllamaRouter(
-                    base_url=ollama_url,
-                    general_model=self.config.ollama_general_model,
-                    redteam_model=self.config.ollama_redteam_model,
-                    redteam_keywords=self.config.ollama_redteam_keywords,
-                )
-            else:
-                return "❌ Ollama is not running. Start it with: `ollama serve`"
-        if not self.ollama_router.has_any_model():
-            return (
-                f"❌ No Ollama models found. Pull them with:\n"
-                f"  ollama pull {self.config.ollama_general_model}\n"
-                f"  ollama pull {self.config.ollama_redteam_model}"
-            )
-        self.use_ollama = True
-        return f"🔥 Enabled Hybrid Auto-Routing\n{self.active_provider}"
-
-    def switch_to_openrouter(self) -> str:
-        """Switch to OpenRouter as the LLM provider."""
-        self.use_ollama = False
-        return f"☁️ Switched to OpenRouter (cycling {len(self.config.all_models)} models)"
-
-    def force_ollama_model(self, model_type: str | None) -> str:
-        """Force Ollama to use a specific model (or auto-route).
-
-        Args:
-            model_type: 'general', 'redteam', or None for auto-routing.
-        """
-        if not self.ollama_router:
-            return "❌ Ollama router not initialized. Use /ollama first."
-        result = self.ollama_router.force_model(model_type)
-        if not self.use_ollama:
-            self.use_ollama = True
-            result += "\n(Also enabled Hybrid Routing)"
+        """Helper to ensure Ollama is being prioritized in the cycle."""
+        # Simple implementation: move any ollama models to front of cycle
+        ollama_models = [m for m in self.config.all_models if m.startswith("ollama/")]
+        if not ollama_models:
+            return "❌ No Ollama models found in config.all_models."
         
-        if model_type is None:
-            return "🔄 Switched back to Hybrid Auto-Routing (OpenRouter primary, Ollama redteam fallback)"
-        return result
+        # Re-order models to put ollama first
+        other_models = [m for m in self.config.all_models if not m.startswith("ollama/")]
+        self.model_cycler.models = ollama_models + other_models
+        self.model_cycler.current_index = 0
+        return f"🚀 Prioritizing local Ollama models.\n{self.active_provider}"
+
+    def switch_to_cloud(self) -> str:
+        """Helper to prioritize cloud models."""
+        cloud_models = [m for m in self.config.all_models if not m.startswith("ollama/")]
+        if not cloud_models:
+            return "❌ No cloud models found in config.all_models."
+            
+        ollama_models = [m for m in self.config.all_models if m.startswith("ollama/")]
+        self.model_cycler.models = cloud_models + ollama_models
+        self.model_cycler.current_index = 0
+        return f"☁️ Prioritizing cloud models.\n{self.active_provider}"
 
     def _build_mcp_info(self) -> str:
         """Build MCP server info string for system prompt."""
@@ -313,27 +262,12 @@ class Agent:
         """Trigger tactical reflection on recent sessions."""
         self.reflection.reflect_on_sessions(limit_sessions=limit_sessions)
 
-    def process_raw(self, prompt: str, model_preference: str = "general") -> str:
+    def process_raw(self, prompt: str) -> str:
         """
         Processes a raw prompt thru the LLM without tool or iteration logic.
-        Used by sub-agents like Reflection for summarization tasks.
         """
         temp_messages = [{"role": "user", "content": prompt}]
-        
-        # Determine provider
-        use_ollama = False
-        if self.use_ollama and self.ollama_router:
-            if model_preference == "redteam":
-                use_ollama = True
-            elif self.ollama_router.classify(prompt) == "redteam":
-                use_ollama = True
-            elif self.ollama_router._force_model == "general":
-                use_ollama = True
-
-        if use_ollama:
-            return self.ollama_router.chat(temp_messages, stream=False)["content"]
-        else:
-            return self.model_cycler.chat(temp_messages, stream=False)["content"]
+        return self.model_cycler.chat(temp_messages, stream=False)["content"]
 
     def process(self, user_input: str, force_ollama: bool = False, autonomous: bool = False) -> str:
         """
@@ -347,6 +281,10 @@ class Agent:
         # Set persistent autonomous state if requested
         if autonomous:
             self.autonomous_pilot = True
+
+        # Reset per-episode counters
+        self.tool_call_count_this_episode = 0
+        self._turn_count += 1
 
         # Save user message
         self.messages.append({"role": "user", "content": user_input})
@@ -503,58 +441,19 @@ class Agent:
 
             with think_ctx:
                 try:
-                    if route_to_ollama and self.ollama_router:
-                        # Use local Ollama
-                        old_force = self.ollama_router._force_model
-                        self.ollama_router._force_model = classification
-                        try:
-                            response = self.ollama_router.chat(
-                                messages=all_messages,
-                                tools=self.tools.schemas if self.tools.schemas else None,
-                                temperature=self.config.llm.get("temperature", 0.7),
-                                max_tokens=self.config.llm.get("max_tokens", 16384),
-                                stream=self.config.llm.get("stream", True) if not self.autonomous_pilot else False,
-                                stream_callback=stream_token if not self.autonomous_pilot else None,
-                            )
-                        finally:
-                            self.ollama_router._force_model = old_force
-                    else:
-                        # Use OpenRouter model cycler
-                        response = self.model_cycler.chat(
-                            messages=all_messages,
-                            tools=self.tools.schemas if self.tools.schemas else None,
-                            temperature=self.config.llm.get("temperature", 0.7),
-                            max_tokens=self.config.llm.get("max_tokens", 16384),
-                            stream=True, # Enable streaming for consistency
-                            stream_callback=stream_token if not self.autonomous_pilot else None,
-                        )
+                    # Use unified model cycler
+                    response = self.model_cycler.chat(
+                        messages=all_messages,
+                        tools=self.tools.schemas if self.tools.schemas else None,
+                        temperature=self.config.llm.get("temperature", 0.7),
+                        max_tokens=self.config.llm.get("max_tokens", 16384),
+                        stream=True, # Enable streaming for consistency
+                        stream_callback=stream_token if not self.autonomous_pilot else None,
+                    )
                 except Exception as e:
-                    if route_to_ollama:
-                        # Log the specific Ollama failure so we know why it failed
-                        logger.error(f"Ollama execution failed directly: {e}")
-                        # Auto-fallback to OpenRouter if Ollama crashes
-                        logger.warning(f"Ollama failed ({e}), falling back to OpenRouter...")
-                        try:
-                            # Re-trim for cloud model
-                            cloud_model = self.model_cycler.current_model
-                            cloud_limit = get_context_limit(cloud_model)
-                            all_messages = trim_messages(all_messages, max_tokens=int(cloud_limit * 0.85))
-                            
-                            response = self.model_cycler.chat(
-                                messages=all_messages,
-                                tools=self.tools.schemas if self.tools.schemas else None,
-                                temperature=self.config.llm.get("temperature", 0.7),
-                                max_tokens=self.config.llm.get("max_tokens", 16384),
-                                stream=False,
-                            )
-                        except Exception as e2:
-                            error_msg = f"❌ All providers failed. Ollama Err: {e} | OpenRouter Err: {e2}"
-                            logger.error(error_msg)
-                            return error_msg
-                    else:
-                        error_msg = f"❌ All models failed: {e}"
-                        logger.error(error_msg)
-                        return error_msg
+                    error_msg = f"❌ All models in cycle failed via LiteLLM: {e}"
+                    logger.error(error_msg)
+                    return error_msg
 
             model_used = response.get("model_used", response.get("model", "unknown"))
             content = response.get("content")
@@ -604,12 +503,50 @@ class Agent:
                 except Exception as e:
                     logger.debug(f"RAG storage skipped: {e}")
 
-                # ─── POST-TASK REFLECTION (Stage: LEARN) ───
+                # ─── POST-TASK JUDGE + REFLECTION (Stage: LEARN) ───
                 if not autonomous:
                     console.print("[technical]   🔍 Summarizing findings and distilling tactical lessons...[/technical]")
                     self.reflect(limit_sessions=1) # Fast reflection on current session
-                    
-                self.rl.end_episode(self.session_id, final_reward=1.0)
+
+                    # Judge LLM evaluation
+                    try:
+                        console.print("[technical]   ⚖️  Judge LLM evaluating task quality...[/technical]")
+                        # Build execution log from tool history
+                        exec_log = "\n".join([
+                            f"Tool: {h.get('name', '?')} | Args: {str(h.get('args', {}))[:100]} | Result: {h.get('result', '')[:100]}"
+                            for h in self.tool_history
+                        ])
+                        verdict = self.judge.evaluate_task(
+                            objective=user_input,
+                            execution_log=exec_log,
+                            final_output=final_response[:2000],
+                        )
+                        console.print(f"[dim]   {verdict.summary()}[/dim]")
+
+                        # Use Judge score for RL instead of flat 1.0
+                        judge_reward = verdict.composite_score
+                        self.rl.end_episode(self.session_id, final_reward=judge_reward)
+
+                        # Skill creation nudge after complex tasks
+                        if self.tool_call_count_this_episode >= 5:
+                            nudge = (
+                                "You just completed a complex task with "
+                                f"{self.tool_call_count_this_episode} tool calls. "
+                            )
+                            if verdict.improvement_suggestions:
+                                nudge += f"The Judge suggests: {'; '.join(verdict.improvement_suggestions[:2])}. "
+                            nudge += (
+                                "Consider: 1) Save this workflow as a reusable skill using `create_skill`. "
+                                "2) Update your agent memory with `manage_agent_memory` if you learned something new."
+                            )
+                            console.print(f"[technical]   💡 Skill creation nudge triggered ({self.tool_call_count_this_episode} tool calls)[/technical]")
+                            self.messages.append({"role": "system", "content": nudge})
+                    except Exception as e:
+                        logger.debug(f"Judge evaluation skipped: {e}")
+                        self.rl.end_episode(self.session_id, final_reward=1.0)
+                else:
+                    self.rl.end_episode(self.session_id, final_reward=1.0)
+
                 return final_response
 
             # Execute tool calls
@@ -627,6 +564,7 @@ class Agent:
 
                 # Update specialist activity based on tool used
                 self._update_specialist_status(tool_name)
+                self.tool_call_count_this_episode += 1
 
                 console.print(f"  [dim]🔧 Calling tool: {tool_name}[/dim]")
 

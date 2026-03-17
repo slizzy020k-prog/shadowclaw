@@ -94,6 +94,16 @@ class SQLiteStore:
                     message_count INTEGER DEFAULT 0
                 )
             """)
+
+            # FTS5 full-text search index (standalone — we control indexing)
+            cursor.execute("""
+                CREATE VIRTUAL TABLE IF NOT EXISTS conversations_fts USING fts5(
+                    content,
+                    session_id UNINDEXED,
+                    role UNINDEXED,
+                    timestamp UNINDEXED
+                )
+            """)
             conn.commit()
 
     # ── Conversations ─────────────────────────────────────
@@ -108,8 +118,9 @@ class SQLiteStore:
         model_used: str | None = None,
     ):
         """Save a conversation message."""
+        ts = timestamp_now()
         with self._get_conn() as conn:
-            conn.execute(
+            cursor = conn.execute(
                 """INSERT INTO conversations (session_id, role, content, tool_calls, tool_call_id, model_used, timestamp)
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
@@ -119,9 +130,20 @@ class SQLiteStore:
                     json.dumps(tool_calls) if tool_calls else None,
                     tool_call_id,
                     model_used,
-                    timestamp_now(),
+                    ts,
                 ),
             )
+            # Populate FTS5 index for searchable text content
+            if content:
+                row_id = cursor.lastrowid
+                try:
+                    conn.execute(
+                        """INSERT INTO conversations_fts(rowid, content, session_id, role, timestamp)
+                           VALUES (?, ?, ?, ?, ?)""",
+                        (row_id, content, session_id, role, ts),
+                    )
+                except Exception:
+                    pass  # FTS insert failure is non-fatal
             conn.commit()
 
     def get_conversation(self, session_id: str, limit: int = 50) -> list[dict]:
@@ -261,7 +283,7 @@ class SQLiteStore:
     # ── Search / Recall ─────────────────────────────────────
 
     def search_conversations(self, query: str, limit: int = 20) -> list[dict]:
-        """Search ALL conversations across ALL sessions for a keyword."""
+        """Search ALL conversations across ALL sessions for a keyword (legacy LIKE fallback)."""
         with self._get_conn() as conn:
             rows = conn.execute(
                 """SELECT session_id, role, content, model_used, timestamp
@@ -272,6 +294,49 @@ class SQLiteStore:
                 (f"%{query}%", limit),
             ).fetchall()
             return [dict(r) for r in rows]
+
+    def search_fts(self, query: str, limit: int = 20) -> list[dict]:
+        """Full-text search using FTS5 — ranked results with snippet highlighting."""
+        with self._get_conn() as conn:
+            try:
+                rows = conn.execute(
+                    """SELECT
+                           session_id,
+                           role,
+                           snippet(conversations_fts, 0, '>>>', '<<<', '...', 64) AS snippet,
+                           timestamp,
+                           rank
+                       FROM conversations_fts
+                       WHERE conversations_fts MATCH ?
+                       ORDER BY rank
+                       LIMIT ?""",
+                    (query, limit),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            except Exception as e:
+                logger.warning(f"FTS5 search failed, falling back to LIKE: {e}")
+                return self.search_conversations(query, limit=limit)
+
+    def rebuild_fts_index(self):
+        """One-time rebuild of the FTS5 index from existing conversation data."""
+        with self._get_conn() as conn:
+            try:
+                # Clear existing FTS data
+                conn.execute("DELETE FROM conversations_fts")
+                # Re-populate from conversations table
+                conn.execute("""
+                    INSERT INTO conversations_fts(rowid, content, session_id, role, timestamp)
+                    SELECT id, content, session_id, role, timestamp
+                    FROM conversations
+                    WHERE content IS NOT NULL
+                """)
+                conn.commit()
+                count = conn.execute("SELECT COUNT(*) FROM conversations_fts").fetchone()[0]
+                logger.info(f"FTS5 index rebuilt with {count} entries.")
+                return count
+            except Exception as e:
+                logger.error(f"FTS5 rebuild failed: {e}")
+                return 0
 
     def get_all_sessions(self, limit: int = 20) -> list[dict]:
         """List all past sessions."""
