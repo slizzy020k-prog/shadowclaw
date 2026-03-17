@@ -70,7 +70,7 @@ class Agent:
         self._current_task_is_relay: bool = False  # Whether the task was relayed from a local planner
         self._loop_failure_count: dict[str, int] = {}  # Track repeated failures per tool/target
         self._is_repair_turn: bool = False  # Track if the current turn is a self-repair pivot
-        self._seen_plans: set[str] = set()  # Track (tool:target) to prevent planning loops
+        self._seen_plans: dict[str, str] = {}  # Track (tool:target) -> result to prevent planning loops
         self._mission_goals: list[str] = []  # Brief list of active mission goals for state injection
         self._mission_steps: list[dict] = []  # Persistent history of successful steps for state injection
 
@@ -837,12 +837,19 @@ class Agent:
                 
                 if tool_name in planning_tools:
                     if plan_key in self._seen_plans:
-                        logger.warning(f"🛑 REPETITIVE PLANNING DETECTED: {plan_key} has already been generated. Nudging agent to EXECUTE.")
-                        result = f"ERROR: Plan for {target} already exists in history. Continue with EXECUTION of the steps provided in the previous plan. Do NOT call {tool_name} again."
+                        logger.warning(f"🛑 REPETITIVE PLANNING DETECTED: {plan_key} has already been generated. Returning cached plan.")
+                        cached_plan = self._seen_plans[plan_key]
+                        result = (
+                            f"⚠️  NOTICE: This plan was already generated. Returning cached version to save context.\n\n"
+                            f"{cached_plan}\n\n"
+                            f"🛑 INSTRUCTION: DO NOT CALL {tool_name} AGAIN. IMMEDIATELY PROCEED TO EXECUTE STEP 1."
+                        )
                     else:
-                        self._seen_plans.add(plan_key)
-                        self._mission_goals.append(f"Attack chain for {target} is ACTIVE")
                         result = self.tools.execute(tool_name, tool_args)
+                        # Cache the successful plan
+                        if "Error" not in result:
+                            self._seen_plans[plan_key] = result
+                            self._mission_goals.append(f"Attack chain for {target} is ACTIVE")
                 else:
                     # Execute tool normally
                     result = self.tools.execute(tool_name, tool_args)
