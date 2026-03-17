@@ -17,6 +17,12 @@ logger = logging.getLogger("shadowclaw.llm")
 if litellm:
     litellm.telemetry = False
     litellm.drop_params = True # Ignore params not supported by provider
+    # Aggressively silence LiteLLM internal logging
+    litellm.set_verbose = False
+    litellm.proxy_logging_enabled = False
+    # Suppress the "Current GC thresholds" message
+    os.environ["LITELLM_LOG"] = "ERROR"
+    os.environ["LITELLM_MODE"] = "PRODUCTION"
 
 class LiteLLMRouter:
     """Router that uses LiteLLM to handle completions across multiple providers."""

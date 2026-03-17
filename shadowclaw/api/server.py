@@ -28,7 +28,7 @@ def _get_agent():
         from shadowclaw.config import Config
         from shadowclaw.core.agent import Agent
         _config = Config()
-        _agent = Agent(_config)
+        _agent = Agent(_config, silent=True)
     return _agent
 
 

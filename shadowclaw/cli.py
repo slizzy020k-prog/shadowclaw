@@ -31,6 +31,10 @@ console = Console(theme=Theme({
     "hacker": "bold bright_green",
 }))
 
+# SILENCE LITELLM PROXY NOISE IMMEDIATELY
+import os
+os.environ["LITELLM_LOG"] = "ERROR"
+
 BANNER = r"""
 [bold bright_green]
  ███████╗██╗  ██╗ █████╗ ██████╗  ██████╗ ██╗    ██╗ ██████╗██╗      █████╗ ██╗    ██╗
@@ -91,6 +95,12 @@ def setup_logging(level: str = "INFO"):
     logging.getLogger("openai").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("sentence_transformers").setLevel(logging.WARNING)
+    logging.getLogger("litellm").setLevel(logging.ERROR)
+    logging.getLogger("LiteLLM").setLevel(logging.ERROR)
+    
+    # Also quiet shadowclaw itself for the console if not in debug
+    if level.upper() != "DEBUG":
+        logging.getLogger("shadowclaw").setLevel(logging.WARNING)
 
 
 def run_cli():

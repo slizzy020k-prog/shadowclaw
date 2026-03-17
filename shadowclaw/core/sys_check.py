@@ -19,77 +19,100 @@ def is_port_open(host: str, port: int) -> bool:
         except (ConnectionRefusedError, socket.timeout):
             return False
 
-def check_docker_compose(project_root: Path):
+def check_docker_compose(project_root: Path, silent: bool = False):
     """Ensure docker-compose services are running."""
-    logger.info("Checking Docker dependencies (Qdrant, Kafka, Recon Node)...")
+    if not silent:
+        logger.info("Checking Docker dependencies (Qdrant, Kafka, Recon Node)...")
     try:
         # Check if qdrant port is already open
         if not is_port_open("localhost", 6333):
-            logger.info("  Starting Docker Compose services...")
+            if not silent:
+                logger.info("  Starting Docker Compose services...")
             subprocess.run(["docker-compose", "up", "-d"], cwd=project_root, check=True, capture_output=True)
             # Give it a moment to pull/start
             time.sleep(2)
         else:
-            logger.info("  ✓ Docker services appear to be running.")
+            if not silent:
+                logger.info("  ✓ Docker services appear to be running.")
     except Exception as e:
-        logger.warning(f"  ✗ Failed to manage Docker services: {e}")
-        logger.warning("  Please ensure Docker is running and you have permissions.")
+        if not silent:
+            logger.warning(f"  ✗ Failed to manage Docker services: {e}")
+            logger.warning("  Please ensure Docker is running and you have permissions.")
 
-def check_ollama():
+def check_ollama(silent: bool = False):
     """Check if Ollama is available."""
-    logger.info("Checking Ollama availability...")
+    if not silent:
+        logger.info("Checking Ollama availability...")
     if is_port_open("localhost", 11434):
-        logger.info("  ✓ Ollama is accessible.")
+        if not silent:
+            logger.info("  ✓ Ollama is accessible.")
         return True
     else:
-        logger.warning("  ⚠️  Ollama not detected at localhost:11434.")
-        logger.warning("  Local red-team routing will be disabled; falling back to OpenRouter.")
+        if not silent:
+            logger.warning("  ⚠️  Ollama not detected at localhost:11434.")
+            logger.warning("  Local red-team routing will be disabled; falling back to OpenRouter.")
         return False
 
-def check_arsenal(project_root: Path, auto_fix: bool = False):
+def check_arsenal(project_root: Path, auto_fix: bool = False, silent: bool = False):
     """Check the health of the offensive arsenal and optionally attempt repairs."""
-    logger.info("Checking offensive arsenal health...")
+    if not silent:
+        logger.info("Checking offensive arsenal health...")
     script_path = project_root / "arsenal.sh"
     if script_path.exists():
         try:
             result = subprocess.run(["bash", str(script_path), "--check"], check=False, capture_output=True, text=True)
             if "✅" in result.stdout:
-                logger.info("  ✓ Arsenal is 100% synchronized.")
+                if not silent:
+                    logger.info("  ✓ Arsenal is 100% synchronized.")
                 return True
             else:
                 missing_line = [line for line in result.stdout.split('\n') if "Missing components:" in line]
                 missing_str = missing_line[0].split("Missing components:")[1].strip() if missing_line else ""
-                logger.warning(f"  ⚠️  Arsenal incomplete: {missing_str}")
+                if not silent:
+                    logger.warning(f"  ⚠️  Arsenal incomplete: {missing_str}")
                 
                 if auto_fix:
                     # Attempt to trigger self-healing for missing tools
                     from shadowclaw.core.self_healing import get_self_healer
                     healer = get_self_healer()
                     for tool in missing_str.split():
-                        logger.info(f"  🔧 Attempting automated warmup repair for: {tool}")
+                        if not silent:
+                            logger.info(f"  🔧 Attempting automated warmup repair for: {tool}")
                         healer.heal_missing_tool(tool)
                 else:
-                    logger.info("  💡 Run with repair=True to automate installations.")
+                    if not silent:
+                        logger.info("  💡 Run with repair=True to automate installations.")
                 
                 return False
         except Exception as e:
-            logger.warning(f"  ✗ Failed to check arsenal: {e}")
+            if not silent:
+                logger.warning(f"  ✗ Failed to check arsenal: {e}")
     return False
 
-def check_gpu():
+def check_gpu(silent: bool = False):
     """Verify GPU acceleration status (AMD ROCm/HIP)."""
-    logger.info("Verifying Hardware Acceleration (AMD ROCm)...")
+    if not silent:
+        logger.info("Verifying Hardware Acceleration (AMD ROCm)...")
     gfx_version = os.environ.get("HSA_OVERRIDE_GFX_VERSION")
     if gfx_version:
-        logger.info(f"  ✓ HSA Override Active: GFX {gfx_version}")
+        if not silent:
+            logger.info(f"  ✓ HSA Override Active: GFX {gfx_version}")
         # Could potentially check ollama logs/API here
         return True
     else:
-        logger.warning("  ⚠️  HSA_OVERRIDE_GFX_VERSION not found. Ollama may run slowly on iGPU.")
+        if not silent:
+            logger.warning("  ⚠️  HSA_OVERRIDE_GFX_VERSION not found. Ollama may run slowly on iGPU.")
         return False
 
-def run_system_warmup(project_root: Path, auto_fix: bool = False):
+def run_system_warmup(project_root: Path, auto_fix: bool = False, silent: bool = False):
     """Run the full system warmup sequence."""
+    if silent:
+        check_docker_compose(project_root, silent=True)
+        check_ollama(silent=True)
+        check_arsenal(project_root, auto_fix=auto_fix, silent=True)
+        check_gpu(silent=True)
+        return
+
     from rich.console import Console
     from rich.panel import Panel
     from rich.progress import Progress, SpinnerColumn, TextColumn

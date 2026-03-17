@@ -16,6 +16,7 @@ from rich.live import Live
 from shadowclaw.config import Config
 from shadowclaw.llm.litellm_router import LiteLLMRouter
 from shadowclaw.llm.model_cycler import ModelCycler
+from shadowclaw.llm.ollama_router import OllamaRouter
 from shadowclaw.llm.tool_calling import parse_tool_calls, build_tool_result_message, build_assistant_tool_call_message
 from shadowclaw.llm.token_counter import count_message_tokens, trim_messages, get_context_limit
 from shadowclaw.memory.qdrant_store import QdrantStore
@@ -42,8 +43,9 @@ console = Console()
 class Agent:
     """ShadowClaw agent — the brain that ties everything together."""
 
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, silent: bool = False):
         self.config = config
+        self.silent = silent
         # Generate a short session ID
         self.session_id = str(uuid.uuid4().hex)[:8]
         self.messages: list[dict[str, Any]] = []
@@ -73,13 +75,28 @@ class Agent:
             models=config.all_models,
         )
         
+        # ── Initialize Ollama Router (RedTeam Classification) ──
+        self.use_ollama = config.ollama_enabled
+        self.ollama_router = None
+        if self.use_ollama:
+            self.ollama_router = OllamaRouter(
+                base_url=config.ollama_base_url,
+                general_model=config.ollama_general_model,
+                redteam_model=config.ollama_redteam_model,
+                redteam_keywords=config.ollama_redteam_keywords,
+                options=config.ollama_options
+            )
+        
         # Initialize Swarm Controller (Orchestration)
         self.swarm = SwarmController(self, config)
         self.active_mission_id = None
 
-        logger.info("🔥 Unified LLM Routing active (LiteLLM)")
-        if config.ollama_enabled:
-            logger.info("  Ollama integration ready as provider")
+        if not self.silent:
+            logger.info("🔥 Unified LLM Routing active (LiteLLM)")
+            if config.ollama_enabled:
+                logger.info("  Ollama integration ready as provider")
+        else:
+            logger.debug("Unified LLM Routing active (LiteLLM)")
 
         # ── Initialize Memory ──
         self.qdrant = QdrantStore(
@@ -126,14 +143,15 @@ class Agent:
         )
 
         # ── Sync MCP Tools ──
-        self.sync_mcp_tools()
+        self.sync_mcp_tools(silent=self.silent)
 
         # ── Initialize System dependencies ──
         try:
             project_root = Path(__file__).parent.parent.parent
-            run_system_warmup(project_root)
+            run_system_warmup(project_root, silent=self.silent)
         except Exception as e:
-            logger.warning(f"System warmup skipped or failed: {e}")
+            if not self.silent:
+                logger.warning(f"System warmup skipped or failed: {e}")
 
         # ── Initialize Self-Healing Engine ──
         self.healer = get_self_healer(self)
@@ -145,7 +163,8 @@ class Agent:
         # ── Initialize Stealth ──
         self.stealth = GhostMode(self)
 
-        logger.info(f"Agent initialized | Session: {self.session_id} | Provider: {self.active_provider}")
+        if not self.silent:
+            logger.info(f"Agent initialized | Session: {self.session_id} | Provider: {self.active_provider}")
 
     @property
     def active_provider(self) -> str:
@@ -188,9 +207,10 @@ class Agent:
             lines.append(f"  • {s['name']} ({s['display_name']}): {s['description']} [{status}]")
         return "\n".join(lines)
 
-    def sync_mcp_tools(self):
+    def sync_mcp_tools(self, silent: bool = False):
         """Fetch tools from all enabled MCP servers and register them."""
-        logger.info("Syncing MCP tools from enabled servers...")
+        if not silent:
+            logger.info("Syncing MCP tools from enabled servers...")
         servers = self.mcp_manager.get_available_servers()
         for s in servers:
             if not s["enabled"]:
@@ -220,16 +240,18 @@ class Agent:
                     def create_handler(s_name, t_name):
                         def handler(**args):
                             # Filter out internal context objects that aren't JSON serializable
-                            context_keys = ["rag_pipeline", "sqlite_store", "agent", "config", "session_id", "safe_commands", "require_approval", "ollama_router"]
+                            context_keys = ["rag_pipeline", "sqlite_store", "agent", "config", "session_id", "safe_commands", "require_approval"]
                             tool_args = {k: v for k, v in args.items() if k not in context_keys}
                             return mcp_call_tool(server_name=s_name, tool_name=t_name, arguments=tool_args)
                         return handler
                     
                     self.tools.register_external_tool(schema, create_handler(server_name, tool_name))
                 
-                logger.info(f"  ✓ Synchronized {len(mcp_tools_raw)} tools from {server_name}")
+                if not silent:
+                    logger.info(f"  ✓ Synchronized {len(mcp_tools_raw)} tools from {server_name}")
             except Exception as e:
-                logger.error(f"  ✗ Failed to sync tools from {server_name}: {e}")
+                if not silent:
+                    logger.error(f"  ✗ Failed to sync tools from {server_name}: {e}")
 
     def _build_messages(self, user_input: str) -> list[dict[str, Any]]:
         """Build the full message list with system prompt, RAG context, and history."""
@@ -262,11 +284,50 @@ class Agent:
         """Trigger tactical reflection on recent sessions."""
         self.reflection.reflect_on_sessions(limit_sessions=limit_sessions)
 
-    def process_raw(self, prompt: str) -> str:
+    def _is_complex_task(self, user_input: str) -> bool:
+        """Determines if a task requires the Superpowers Planning Phase."""
+        lower_input = user_input.lower()
+        
+        # 1. High-Confidence Mission Keywords
+        mission_keywords = [
+            "build", "implement", "create", "fix", "debug", "attack", "scan", 
+            "deploy", "setup", "configure", "mission", "exploit", "pentest",
+            "develop", "refactor", "analyze", "migrate", "automate", "script"
+        ]
+        
+        # 2. Common Question/Simple markers (likely NOT a complex mission)
+        simple_markers = [
+            "what is", "how do i", "where is", "show me", "tell me", "can you explain",
+            "who are you", "what time", "calculate", "check the", "ls ", "cat "
+        ]
+        
+        # 3. Simple Heuristics
+        # Lengthy instructions (> 200 chars) often need planning
+        if len(user_input) > 250:
+            return True
+            
+        # Mentioning multiple files often implies a cross-file project
+        import re
+        files = re.findall(r'[\w\-\.]+\.(?:py|js|ts|html|css|md|txt|env|json|yaml|sh|go|c|cpp)', user_input)
+        if len(files) >= 2:
+            return True
+            
+        # If it starts with a mission keyword or contains it as a priority verb
+        for kw in mission_keywords:
+            # Check for "Mission: X" or "Fix Y" or "Deploy Z"
+            if lower_input.startswith(kw) or f" {kw} " in f" {lower_input} ":
+                # But check if it's actually just a question ABOUT that keyword
+                if not any(marker in lower_input for marker in simple_markers):
+                    return True
+                
+        return False
+
+    def process_raw(self, prompt: str, model_preference: str | None = None) -> str:
         """
         Processes a raw prompt thru the LLM without tool or iteration logic.
         """
         temp_messages = [{"role": "user", "content": prompt}]
+        # model_preference can be used to select between ollama/cloud if needed
         return self.model_cycler.chat(temp_messages, stream=False)["content"]
 
     def process(self, user_input: str, force_ollama: bool = False, autonomous: bool = False) -> str:
@@ -286,7 +347,23 @@ class Agent:
         self.tool_call_count_this_episode = 0
         self._turn_count += 1
 
-        # Save user message
+        # ─── GREETING BYPASS (UX Optimization) ───
+        # Intercept simple greetings immediately to avoid expensive planning phases
+        clean_input = user_input.strip().lower().replace(".", "").replace("!", "")
+        greetings = ["hi", "hello", "hey", "greetings", "yo", "morning", "afternoon", "evening", "thanks", "thank you", "ok", "okay", "sup", "high"]
+        if clean_input in greetings or (len(user_input.split()) <= 2 and clean_input.split()[0] in greetings):
+            reply = "Hello! I am ShadowClaw, your autonomous AI agent. How can I assist you today?"
+            if "thanks" in clean_input:
+                reply = "You're welcome! Ready for the next task."
+            
+            # Save and return immediately
+            self.messages.append({"role": "user", "content": user_input})
+            self.messages.append({"role": "assistant", "content": reply})
+            self.sqlite.save_message(self.session_id, "user", user_input)
+            self.sqlite.save_message(self.session_id, "assistant", reply)
+            return reply
+
+        # Save user message to history normally for non-greetings
         self.messages.append({"role": "user", "content": user_input})
         self.sqlite.save_message(self.session_id, "user", user_input)
         self.sqlite.update_session(self.session_id)
@@ -357,19 +434,23 @@ class Agent:
 
         # ─── MANDATORY PLANNING PHASE (Stage: PLAN) ───
         if iteration == 0 and not autonomous:
-            console.print("[technical]   🧠 Initiating Superpowers Planning Phase...[/technical]")
-            # Automatically consult the 'writing-plans' skill or equivalent strategy
-            plan_prompt = (
-                f"OBJECTIVE: {user_input}\n\n"
-                "SYSTEM: You must now generate a technical implementation plan. "
-                "Consult the 'writing-plans' Superpower methodology if needed. "
-                "Break this down into sub-tasks and identify if a SWARM (multi-agent) or SOLO approach is better."
-            )
-            # Use process_raw to get a quick plan without launching tool loops yet
-            plan = self.process_raw(plan_prompt)
-            console.print(Panel(plan, title="[hacker]TACTICAL_PLAN[/]", border_style="blue"))
-            # Inject this plan into the message history so subsequent turns follow it
-            self.messages.append({"role": "system", "content": f"CURRENT_PLAN: {plan}"})
+            if self._is_complex_task(user_input):
+                console.print("[technical]   🧠 Initiating Superpowers Planning Phase...[/technical]")
+                # Automatically consult the 'writing-plans' skill or equivalent strategy
+                plan_prompt = (
+                    f"OBJECTIVE: {user_input}\n\n"
+                    "SYSTEM: You must now generate a technical implementation plan. "
+                    "Consult the 'writing-plans' Superpower methodology if needed. "
+                    "Break this down into sub-tasks and identify if a SWARM (multi-agent) or SOLO approach is better."
+                )
+                # Use process_raw to get a quick plan without launching tool loops yet
+                plan = self.process_raw(plan_prompt)
+                console.print(Panel(plan, title="[hacker]TACTICAL_PLAN[/]", border_style="blue"))
+                # Inject this plan into the message history so subsequent turns follow it
+                self.messages.append({"role": "system", "content": f"CURRENT_PLAN: {plan}"})
+            else:
+                # Lightweight hint for the LLM to skip the plan and just answer/execute
+                self.messages.append({"role": "system", "content": "CONTEXT: Simple request detected. Execute directly without multi-step planning UI."})
 
         while iteration < max_iter:
             iteration += 1
